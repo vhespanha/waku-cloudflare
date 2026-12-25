@@ -4,7 +4,9 @@ Researched 2026-12-25, to feed the wayfinder session. It updates `handoff-waku-c
 
 **Versions:** `waku` 1.0.0-rc.7, `@cloudflare/vite-plugin` 1.72.4 and 2.2.3, `wrangler` 4.177.0, `cf` 1.4.0, `workerd` 2026-12-17, Node 24, Linux. Sources: `wakujs/waku` at `b930628d`, `cloudflare/workers-sdk` at `f6b0459f`, `cloudflare/workerd` at `d414dcc`.
 
-"Tested" means run locally that day. "Source" means read in code or docs, not run. Nothing was deployed.
+"Tested" means run locally that day. "Source" means read in code or docs, not run. Nothing was deployed. Waku's own Durable Objects recipe ([PR 2559](https://github.com/wakujs/waku/pull/2559)) hasn't been deployed either, only checked with `--dry-run`.
+
+The findings that only the handoff had were merged into this file later the same day.
 
 ## What changed since the handoff
 
@@ -15,6 +17,20 @@ Researched 2026-12-25, to feed the wayfinder session. It updates `handoff-waku-c
 
 ## Milestone 1: Worker entry (v1)
 
+### What works (tested)
+
+With an extra `worker` input in the `rsc` environment, and `main` in the generated `wrangler.json` pointing to it, in both `waku dev` and `waku build` + `wrangler dev`:
+
+- A Durable Object, a Workflow and a `WorkerEntrypoint` exported from `src/worker.ts` work from pages.
+- A custom `fetch` can answer some routes itself and pass the rest to Waku.
+- A static page reads a var at build time.
+- `wrangler deploy --dry-run` lists every binding without `--config`.
+
+### Constraints from Waku's build (source)
+
+- **Keep Waku's `index` input and `index.js`.** Waku's dev server reads the input, static generation loads the file, and the Cloudflare plugin stops the build when no entry chunk is named `index`. So the Worker entry is added next to `index` and can't replace it.
+- **`index.js` must not import the user's classes.** Node loads it for static generation, and Node can't load `cloudflare:workers`.
+
 ### Use the virtual entry (tested)
 
 ```ts
@@ -24,7 +40,7 @@ input: { worker: 'virtual:cloudflare/worker-entry' }
 - It re-exports the user's `main` (v1) or `entrypoint` (v2), so there is no path to repeat and no need for `unstable_readConfig`. The `wrangler.json` rewrite of `main` is still needed.
 - It passed in `waku dev`, `wrangler dev`, v2's preview and plain `workerd`.
 - Source: it also injects the Node globals for `nodejs_compat`. Waku replaces the plugin's `index` input with its own, so a build that starts from Waku's `index` appears to miss that. Not tested.
-- **Risk:** the ID isn't in the plugin's README or changelog, so treat it as internal. Fallback: `unstable_readConfig` on v1, or an explicit option.
+- **Risk:** the ID isn't in the plugin's README or changelog, so treat it as internal. Fallback: `unstable_readConfig` on v1, or an explicit option. `unstable_readConfig` comes from `wrangler` and returns `main` as an absolute path (tested).
 
 ### The `environments` block (tested)
 
@@ -38,7 +54,7 @@ The block came in with Waku PRs 1957 and 2087. The second is titled "node_compat
 
 ### Custom `fetch` with a login check (tested)
 
-- Without a pass-through, the build fails with `Static file build request failed with 401`.
+- Without a pass-through, the build fails with `Static file build request failed with 401`. Waku generates static files by requesting `/__waku_internal_build_static_files` from the built Worker, so the request goes through the user's `fetch`.
 - Letting a request through only when its `x-waku-internal-build-token` header equals `env.WAKU_INTERNAL_BUILD_TOKEN` fixes it. The variable exists only during the build and wasn't left in `dist`, so a deployed Worker never takes that branch.
 - Both names are Waku internals. A wrapper in the library would keep them out of user code.
 
@@ -57,6 +73,10 @@ Passed with `spikes/v2-bridge` and with the template app: `waku dev`, `waku buil
 | `dist/server/__waku_build_metadata.js` can't be written | The bridge creates `dist/server` and copies the file into v2's bundle |
 | Static generation runs too early | The bridge calls v2's output hook just before static generation |
 | `cf` may refuse to deploy | `cf deploy --prebuilt --dry-run` lists every binding |
+
+**`cf migrate` can't write the config (tested).** It stops with "cf does not support Waku projects yet".
+
+Without the bridge, v2 writes to `.cloudflare/output/v1/workers/default/`, and `waku build` fails when it writes the metadata file to `dist/server` (from [PR 2531](https://github.com/wakujs/waku/pull/2531), not re-tested).
 
 How the bridge works: in `configResolved` it finds three plugins by name and replaces their `buildApp` hooks.
 
@@ -86,13 +106,40 @@ Other notes:
 - Be careful when dropping empty keys: my first filter also dropped `compatibility_flags`, and the Worker failed with `No such module "node:async_hooks"`.
 - Accepted but not in the spike's allowlist: `secrets`, `exports`, `secrets_store_secrets`, `ratelimits`, `observability`.
 - Not tested in a browser: client components and server actions.
+- Not tested at all: streaming, and a build without the Cloudflare plugin.
+
+### The config file `workerd` needs
+
+`workerd` can't read the Cloudflare plugin's `dist/server/wrangler.json`: it stops with ``unknown field `configPath` `` (tested). Without that plugin, Waku's own generated file is refused too, because of `rules`. Waku keeps `rules` because Wrangler needs it ([issue 2560](https://github.com/wakujs/waku/issues/2560)). So `workerd` needs a second file, and the first one can stay as it is.
+
+What worked (tested, see `spikes/workerd-self-host/mkwd.mjs`):
+
+- **Its own directory,** such as `dist/workerd/`, with `main` and `assets.directory` rewritten relative to it.
+- **An allowlist of keys,** because one unknown key stops `workerd`. The error prints the accepted keys.
+- **`no_bundle: true` and no `rules`.** Waku's chunks load without a second bundling step. On NixOS, letting `workerd` bundle failed, because it ran the native `esbuild` binary through Node.
+
+```sh
+workerd serve dist/workerd/wrangler.json --experimental --data-dir=<data> --socket-addr=http=127.0.0.1:8080
+```
+
+From [`wrangler.rs`](https://github.com/cloudflare/workerd/blob/d414dcc/src/workerd/server/cli/wrangler.rs) (source):
+
+- When it looks in a directory, `workerd` tries `wrangler.json`, then `wrangler.jsonc`. It doesn't support `wrangler.toml`.
+- Keys that only affect deploys, such as `routes` and `observability`, are ignored with a warning. Every other unknown key is an error.
+
+**Dropped bindings fail at runtime, not at startup.** Without `services`, the `WorkerEntrypoint` binding was `undefined` and its page returned 500 (tested). `ai`, `vectorize` and `hyperdrive` aren't accepted either. A build step has to warn about every binding it drops.
+
+### Limits of self-hosting
+
+- `workerd` is only a runtime: TLS, restarts and backups of the data directory are up to the user.
+- The accepted keys can change between releases, so tests should pin `workerd`.
 
 ## Other seams
 
-- **Auxiliary Workers (tested):** with the build-order fix, both Workers run under one `wrangler dev -c dist/server/wrangler.json -c dist/aux_worker/wrangler.json`. `.wrangler/deploy/config.json` lists both. Deploying the pair is untested.
-- **Testing (tested):** `createTestHarness` from `wrangler` runs the built Worker from any Node test runner. Three tests took about a second, so a recipe may be enough and a helper unnecessary. For v2, Cloudflare has `@cloudflare/test-server` (experimental, not tried). `@cloudflare/vitest-pool-workers` is now `@cloudflare/vitest-plugin`.
+- **Auxiliary Workers (tested):** `auxiliaryWorkers` works in `waku dev`, but `waku build` fails with `Could not read file: dist/aux_worker/wrangler.json`, because static generation starts before that Worker is built. The fix is a plugin with `buildApp: { order: 'pre' }` that builds every environment other than `client`, `ssr` and `rsc` (`spikes/auxiliary-workers`). A user asked about calls between Workers in [Discussion 2284](https://github.com/wakujs/waku/discussions/2284). With the fix, both Workers run under one `wrangler dev -c dist/server/wrangler.json -c dist/aux_worker/wrangler.json`. `.wrangler/deploy/config.json` lists both. Deploying the pair is untested.
+- **Testing (tested):** `createTestHarness` from `wrangler` runs the built Worker from any Node test runner. Three tests took about a second, so a recipe may be enough and a helper unnecessary. For v2, Cloudflare has `@cloudflare/test-server` (experimental, not tried). `@cloudflare/vitest-pool-workers` is now `@cloudflare/vitest-plugin`. From the user's earlier research, not re-tested: Vitest can't run Waku's dev pipeline in `workerd`, but it can load the built Worker through a small entry that also exports the classes.
 - **Bindings at build time (tested):** a static page read a value seeded in local KV, so static pages see local data. Cloudflare's docs say to use `remote: true` on the binding for production data; not tested, because it needs an account.
-- **`ctx.props` (source):** the adapter still passes `props: undefined`.
+- **`ctx.props` (source):** the adapter gives Hono a new context with only `waitUntil`, `passThroughOnException` and `props: undefined`, so `ctx.props` never reaches middleware. It may be better fixed in Waku.
 
 ## State of v1 and v2
 
