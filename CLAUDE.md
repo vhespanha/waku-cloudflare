@@ -1,6 +1,6 @@
 # waku-cloudflare
 
-A library, separate from Waku, for running Waku on Cloudflare Workers. Before planning or writing code, read the map, [Map: spec for the first release of waku-cloudflare](https://github.com/vhespanha/waku-cloudflare/issues/2) (`gh issue view 2`): it holds the scope and the decisions so far. Then read the findings in `docs/research/`. `handoff-waku-cloudflare-library.md` is background until the spec replaces it. Where they differ, the map wins, then the research.
+A library, separate from Waku, for running Waku on Cloudflare Workers. Before planning or writing code, read the spec, [Spec: first release of waku-cloudflare](https://github.com/vhespanha/waku-cloudflare/issues/16) (`gh issue view 16`): it holds the scope and the decisions. Then read the findings in `docs/research/`. Where they differ, the spec wins.
 
 ## Rules
 
@@ -12,6 +12,8 @@ A library, separate from Waku, for running Waku on Cloudflare Workers. Before pl
 ## Environment
 
 Node and pnpm exist only inside the dev shell: use direnv, or `nix develop -c <command>`. `nix flake check` runs what CI runs.
+
+pnpm 11 stops until `pnpm-workspace.yaml` allows build scripts for `esbuild`, `workerd` and `sharp` (`allowBuilds`).
 
 ## Agent skills
 

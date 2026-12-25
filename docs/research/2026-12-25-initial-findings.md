@@ -1,16 +1,14 @@
 # Initial findings
 
-Researched 2026-12-25, to feed the wayfinder session. It updates `handoff-waku-cloudflare-library.md`; where they differ, this file is newer.
+Researched 2026-12-25, before the [spec for the first release](https://github.com/vhespanha/waku-cloudflare/issues/16). Where they differ, the spec wins.
 
 **Versions:** `waku` 1.0.0-rc.7, `@cloudflare/vite-plugin` 1.72.4 and 2.2.3, `wrangler` 4.177.0, `cf` 1.4.0, `workerd` 2026-12-17, Node 24, Linux. Sources: `wakujs/waku` at `b930628d`, `cloudflare/workers-sdk` at `f6b0459f`, `cloudflare/workerd` at `d414dcc`.
 
 "Tested" means run locally that day. "Source" means read in code or docs, not run. Nothing was deployed. Waku's own Durable Objects recipe ([PR 2559](https://github.com/wakujs/waku/pull/2559)) hasn't been deployed either, only checked with `--dry-run`.
 
-The findings that only the handoff had were merged into this file later the same day.
+## Main findings
 
-## What changed since the handoff
-
-1. **v2 works from outside Waku.** The handoff called this open, with known blockers. A plugin of about 100 lines gets a full pass, but it depends on internals of both Waku and the Cloudflare plugin.
+1. **v2 works from outside Waku.** A plugin of about 100 lines gets a full pass, but it depends on internals of both Waku and the Cloudflare plugin.
 2. **The Worker entry needs no option and no config reading.** The Cloudflare plugin has a virtual module that already follows `main`. The same line works for v1 and v2.
 3. **The guide's `environments` block can go.** It made no difference in Waku's own template either.
 4. **Cloudflare now recommends `cf` and v2 for new apps,** which raises the priority of milestone 2.
@@ -66,7 +64,7 @@ Everything passed with `2026-12-17` as well as Waku's default `2025-11-17`.
 
 Passed with `spikes/v2-bridge` and with the template app: `waku dev`, `waku build`, v2's preview, `cf deploy --prebuilt --dry-run`, and a browser check of hydration, server actions and streaming.
 
-| Handoff blocker | Finding |
+| Expected blocker | Finding |
 | --- | --- |
 | Refuses to start without `cloudflare.config.ts` | Write it by hand. The spike has one with every binding type we use |
 | Waku sets `outDir` itself | Not a blocker: v2 overrides it in a later hook |
@@ -150,10 +148,12 @@ From [`wrangler.rs`](https://github.com/cloudflare/workerd/blob/d414dcc/src/work
 
 ## Questions for wayfinder
 
+Answered in the [spec](https://github.com/vhespanha/waku-cloudflare/issues/16), except whether to post to Discussion 2571, which is the user's call.
+
 1. **Does the first release include v2?** Suggested: ship v1 first, then v2 as an export marked experimental, because the bridge replaces hooks inside two other packages.
 2. **How is the bridge kept working?** Suggested: narrow peer ranges, a clear error when an expected plugin is missing, and a scheduled CI run against the newest releases.
 3. **Virtual entry or explicit option?** Suggested: the virtual entry, with an option as fallback.
-4. **Preset or small plugins?** With no entry path and no `environments` block, little config is left, so a single preset looks more attractive than it did in the handoff.
+4. **Preset or small plugins?** With no entry path and no `environments` block, little config is left, so a single preset looks more attractive than it did at first.
 5. **Is the login-check wrapper in the first release?** Suggested: yes. It's small, and the failure is hard to diagnose.
 6. **Do we take the `outDir` finding to Discussion 2571?** dai-shi said experiments are helpful. Posting is the user's call.
 7. **Package name, npm scope and repo visibility.** `waku-cloudflare` was still free on npm.

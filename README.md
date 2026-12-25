@@ -2,10 +2,10 @@
 
 A library that makes [Waku](https://waku.gg) easier to run on Cloudflare Workers: Durable Objects, Workflows, `WorkerEntrypoint` and a custom `fetch`, without hand-written build config.
 
-**Status: planning.** There is no package to install yet, and the name may change. This is a community project, not affiliated with Waku or Cloudflare.
+**Status: planning.** There is no package to install yet. This is a community project, not affiliated with Waku or Cloudflare.
 
-- [Handoff](handoff-waku-cloudflare-library.md): goals, milestones and what has been proven
-- [Research](docs/research/2026-12-25-initial-findings.md): newer findings, and the open questions
+- [Spec](https://github.com/vhespanha/waku-cloudflare/issues/16): what the first release does, and how it is built, tested and published
+- [Research](docs/research/2026-12-25-initial-findings.md): what was tested, including for later releases
 - [Spikes](spikes/README.md): throwaway apps behind those findings
 - [Changelog](CHANGELOG.md)
 
