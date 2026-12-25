@@ -1,6 +1,6 @@
 # waku-cloudflare
 
-A library, separate from Waku, for running Waku on Cloudflare Workers. Read `handoff-waku-cloudflare-library.md` before planning or writing code: it holds the milestones, tested findings and open decisions.
+A library, separate from Waku, for running Waku on Cloudflare Workers. Read `handoff-waku-cloudflare-library.md` before planning or writing code: it holds the milestones, tested findings and open decisions. Newer findings are in `docs/research/` and win where the two differ.
 
 ## Rules
 
