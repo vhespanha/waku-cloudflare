@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cloudflare-durable-objects",
+  "main": "./src/worker.ts",
+  "compatibility_flags": ["nodejs_als"],
+  "compatibility_date": "2025-11-17",
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist/public",
+    "html_handling": "drop-trailing-slash"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "COUNTER", "class_name": "Counter" }]
+  },
+  "kv_namespaces": [{"binding":"KV","id":"kv1"}],
+  "r2_buckets": [{"binding":"R2","bucket_name":"bucket-1"}],
+  "d1_databases": [{"binding":"DB","database_name":"d1","database_id":"d1"}],
+  "queues": {"producers":[{"binding":"Q","queue":"q1"}],"consumers":[{"queue":"q1","max_batch_timeout":1}]},
+  "vars": {"MY_VAR": "from-var"},
+  "services": [{"binding":"RPC","service":"cloudflare-durable-objects","entrypoint":"Rpc"}],
+  "workflows": [{"binding":"FLOW","name":"flow","class_name":"Flow"}],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }]
+}
