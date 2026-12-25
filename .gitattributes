@@ -1,0 +1,4 @@
+* text=auto eol=lf
+flake.lock linguist-generated
+pnpm-lock.yaml linguist-generated
+pages.gen.ts linguist-generated

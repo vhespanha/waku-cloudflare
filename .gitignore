@@ -1,0 +1,27 @@
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+
+# Cloudflare
+.wrangler/
+.cloudflare/
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+!.envrc
+
+# Playwright
+test-results/
+playwright-report/
+
+# Nix and direnv
+.devshell/
+.direnv/
+result
+result-*
+
+# Local agent state
+.claude/settings.local.json
+CLAUDE.local.md
