@@ -12,6 +12,10 @@ _Avoid_: Server entry, main file
 The rule that Waku's own static-generation request reaches Waku without going through the user's `fetch` logic.
 _Avoid_: Login-check wrapper, auth bypass
 
+**Build entry**:
+A second entry, used only while Waku generates static files. It has the user's classes but Waku's own `fetch`, and is how the build pass-through works.
+_Avoid_: Build Worker, static entry
+
 **Stopgap**:
 A feature of this library that exists only until a change in Waku or Cloudflare makes it unnecessary.
 _Avoid_: Bridge, polyfill, shim
