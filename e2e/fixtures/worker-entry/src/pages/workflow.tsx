@@ -7,7 +7,7 @@ export default async function WorkflowPage() {
     await new Promise((resolve) => setTimeout(resolve, 500));
     result = await instance.status();
   }
-  return <p>{`workflow=${result.status}: ${result.output}`}</p>;
+  return <p>{`workflow=${result.status}: ${String(result.output)}`}</p>;
 }
 
 export const getConfig = async () => ({ render: 'dynamic' }) as const;

@@ -113,7 +113,7 @@ async function check(url: string, version: string) {
       await runCheck();
       console.log(`passed: ${name}`);
     } catch (error) {
-      console.error(`failed: ${name}. ${error}`);
+      console.error(`failed: ${name}. ${String(error)}`);
       process.exitCode = 1;
     }
   }

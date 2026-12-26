@@ -2,8 +2,10 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["eslint", "typescript", "unicorn", "import", "react"],
   "env": { "node": true },
+  "options": { "typeAware": true },
   "ignorePatterns": ["spikes/**"],
   "rules": {
-    "no-shadow": ["error", { "builtinGlobals": true }]
+    "no-shadow": ["error", { "builtinGlobals": true }],
+    "typescript/no-explicit-any": "error"
   }
 }
