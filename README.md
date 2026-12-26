@@ -238,7 +238,7 @@ With Nix and direnv, run `direnv allow`. With Nix alone, run `nix develop`. Othe
 
 Run `pnpm install`, then the two commands CI runs: `nix flake check` checks the Nix and workflow files, and `nix develop -c pnpm test` lints and builds the library and tests it on the apps in `e2e/fixtures/`.
 
-The [spec](https://github.com/vhespanha/waku-cloudflare/issues/16) says what the first release does, and the [research notes](docs/research/2026-12-25-initial-findings.md) say what was tested. Changes are in the [changelog](CHANGELOG.md).
+The [spec](https://github.com/vhespanha/waku-cloudflare/issues/16) says what the first release does, and the [research notes](docs/research/2026-12-25-initial-findings.md) say what was tested. Changes are in the [changelog](CHANGELOG.md), and [releasing](docs/releasing.md) says how a version gets to npm.
 
 ## License
 
