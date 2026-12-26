@@ -1,0 +1,80 @@
+# Finds out within a day that a new Waku, Cloudflare plugin, wrangler or Vite breaks the library.
+# Also tags the newest published version.
+name: Daily
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, so that two failures can't both open an issue.
+concurrency:
+  group: daily
+
+jobs:
+  versions:
+    uses: ./.github/workflows/version-sets.yml
+    with:
+      sets: |
+        [
+          { "set": "newest", "node": 22 },
+          { "set": "newest", "node": 24 },
+          { "set": "newest", "node": 26 }
+        ]
+
+  # Opens an issue, or comments on the one that is still open. It installs no packages, because
+  # its token can write issues.
+  report:
+    if: ${{ !cancelled() && needs.versions.result != 'success' }}
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - run: |
+          jobs=$(gh api --paginate \
+            "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[]
+              | select(.conclusion | IN("failure", "timed_out", "cancelled"))
+              | "- [\(.name)](\(.html_url))"')
+          body="The library failed on the newest versions in [this run]($RUN_URL):
+
+          $jobs
+
+          The step that runs \`pnpm version-set\` lists the versions."
+
+          # Anyone can open an issue with this title, so it also checks the author.
+          issue=$(gh issue list --state open --limit 1000 --json number,title,author \
+            --jq 'map(select(.author.is_bot and .title == env.TITLE)) | .[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --title "$TITLE" --label needs-triage --body "$body"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: The newest versions break the library
+
+  # Tags the newest version on npm, if it was built from a commit here and has no tag yet. It
+  # doesn't wait for the tests. It's the only job that can write to the repo's contents, so it
+  # installs no packages.
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # The commit can be older than the tip of `main`. The push needs the credentials.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop -c node e2e/tag-version.ts waku-cloudflare

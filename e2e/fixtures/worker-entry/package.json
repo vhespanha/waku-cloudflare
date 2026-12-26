@@ -16,6 +16,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "cloudflare-vite-plugin-v2": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "waku-cloudflare": "workspace:*",
