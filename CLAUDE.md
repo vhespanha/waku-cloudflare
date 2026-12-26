@@ -5,7 +5,7 @@ A library, separate from Waku, for running Waku on Cloudflare Workers. Before pl
 ## Rules
 
 - `main` only accepts pull requests: create a branch before the first commit.
-- Deploying, publishing to npm and posting upstream (`wakujs/waku`, Cloudflare) each need the user's explicit request.
+- Deploying, publishing to npm and posting upstream (`wakujs/waku`, Cloudflare) each need the user's explicit request. The exception is the test Worker, which Workers Builds deploys from `main` (`docs/test-worker.md`). Never deploy it by hand.
 - Pin `waku` in tests: release candidates ship breaking changes. Install the v1 Cloudflare plugin as `@cloudflare/vite-plugin@1`, because `latest` is v2.
 - `spikes/` is evidence, not library code. Don't import from it.
 - Add a changeset (`.changeset/<name>.md`) for user-visible changes: before 1.0, `minor` for breaking changes, `patch` for everything else. `changeset version` turns them into the version and its `CHANGELOG.md` entry.

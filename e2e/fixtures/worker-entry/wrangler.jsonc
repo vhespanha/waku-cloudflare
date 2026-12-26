@@ -11,6 +11,8 @@
     "html_handling": "drop-trailing-slash"
   },
   "vars": { "MY_VAR": "from-var" },
+  // The deploy checks use it to recognise the version they deployed.
+  "version_metadata": { "binding": "VERSION" },
   "durable_objects": {
     "bindings": [{ "name": "COUNTER", "class_name": "Counter" }]
   },
