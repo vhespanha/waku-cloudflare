@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
-import { connect, createServer, type AddressInfo } from 'node:net';
+import { connect, createServer } from 'node:net';
 import path from 'node:path';
 import { createTestHarness } from 'wrangler';
 
@@ -56,6 +57,23 @@ async function run(dir: string, bin: string, args: string[]) {
 }
 
 export const wakuBuild = (dir: string) => run(dir, 'waku/cli.js', ['build']);
+
+/** Runs `waku dev` for a setup that must stop it. If it starts anyway, this kills it. */
+export async function wakuDevExit(dir: string) {
+  const dev = start(dir, 'waku/cli.js', ['dev', '--port', String(await freePort())]);
+  const timer = setTimeout(() => dev.child.kill(), 30_000);
+  const [exitCode] = await once(dev.child, 'close');
+  clearTimeout(timer);
+  return { exitCode: exitCode as number | null, output: dev.output };
+}
+
+/** Replaces the Cloudflare plugin of an app with version 2. */
+export async function installPluginV2(dir: string) {
+  const modules = path.join(dir, 'node_modules');
+  const plugin = path.join(modules, '@cloudflare/vite-plugin');
+  await fs.rm(plugin, { recursive: true });
+  await fs.symlink(await fs.realpath(path.join(modules, 'cloudflare-vite-plugin-v2')), plugin);
+}
 
 export const wrangler = (dir: string, ...args: string[]) =>
   run(dir, 'wrangler/bin/wrangler.js', args);
@@ -122,10 +140,18 @@ async function isListening(port: number) {
   }
 }
 
-async function freePort() {
-  const server = createServer().listen(0);
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
+/**
+ * Finds a free port below the ones the system gives out by itself. Otherwise a server of
+ * another test could take the port before `waku dev` does, and answer in its place.
+ */
+async function freePort(): Promise<number> {
+  const port = randomInt(20_000, 32_000);
+  const server = createServer().listen(port);
+  try {
+    await once(server, 'listening');
+  } catch {
+    return freePort();
+  }
   server.close();
   await once(server, 'close');
   return port;

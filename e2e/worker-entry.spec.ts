@@ -2,10 +2,12 @@ import { expect, test } from '@playwright/test';
 import {
   builtMain,
   createApp,
+  installPluginV2,
   serveBuild,
   startBuiltWorker,
   startWakuDev,
   wakuBuild,
+  wakuDevExit,
   wrangler,
   type Server,
 } from './app.ts';
@@ -15,6 +17,8 @@ test.describe.configure({ mode: 'parallel' });
 
 // What the login check in the app's `fetch` expects.
 const login = { authorization: 'Bearer ok' };
+
+const versionsFound = /Versions found: waku \d\S+, @cloudflare\/vite-plugin \d\S+, vite \d\S+\./;
 
 const modes = [
   ['built Worker', startBuiltWorker],
@@ -107,6 +111,32 @@ for (const [kind, replace] of [
   });
 }
 
+// The setup that the README recommends for login checks.
+for (const [mode, startServer] of modes) {
+  test(`the README's login setup protects static files, ${mode}`, async () => {
+    const dir = await createApp('worker-entry', {
+      'wrangler.jsonc': 'variants/login-setup.wrangler.jsonc',
+      'src/worker.ts': 'variants/login-setup.worker.ts',
+    });
+    const server = await startServer(dir);
+    try {
+      for (const [file, content] of [
+        ['/static', 'var=from-var'],
+        ['/RSC/R/static.txt', 'var=from-var'],
+        ['/robots.txt', 'User-agent'],
+        ['/', 'count=1'],
+      ] as const) {
+        expect((await server.fetch(file)).status, file).toBe(401);
+        const res = await server.fetch(file, { headers: login });
+        expect(res.status, file).toBe(200);
+        expect(await res.text(), file).toContain(content);
+      }
+    } finally {
+      await server.close();
+    }
+  });
+}
+
 test('main is the Worker entry after static generation fails', async () => {
   const dir = await createApp('worker-entry', {
     'src/pages/static.tsx': 'variants/failing.page.tsx',
@@ -166,8 +196,40 @@ for (const [problem, replace, message] of [
     const { exitCode, output } = await wakuBuild(await createApp('worker-entry', replace));
     expect(exitCode, output).not.toBe(0);
     expect(output).toContain(`[waku-cloudflare] ${message}`);
-    expect(output).toMatch(
-      /Versions found: waku \d\S+, @cloudflare\/vite-plugin \d\S+, vite \d\S+\./,
-    );
+    expect(output).toMatch(versionsFound);
   });
+}
+
+for (const [command, runCommand] of [
+  ['waku build', wakuBuild],
+  ['waku dev', wakuDevExit],
+] as const) {
+  test(`${command} stops when v2 of the Cloudflare plugin is installed`, async () => {
+    const dir = await createApp('worker-entry');
+    await installPluginV2(dir);
+    const { exitCode, output } = await runCommand(dir);
+    expect(exitCode, output).toBe(1);
+    expect(output).toContain('[waku-cloudflare] version 2 of `@cloudflare/vite-plugin`');
+    expect(output).toMatch(/Versions found: .*@cloudflare\/vite-plugin 2\./);
+    expect(output).not.toContain('cf migrate');
+  });
+
+  for (const [problem, variant, message] of [
+    ['cloudflare() is missing', 'no-cloudflare', '`cloudflare()` is missing'],
+    [
+      'cloudflare() does not use the rsc environment',
+      'no-rsc-environment',
+      '`cloudflare()` does not run the `rsc` environment',
+    ],
+    ["Waku's index input is missing", 'no-index-input', "Waku's `index` input is missing"],
+  ] as const) {
+    test(`${command} stops when ${problem}`, async () => {
+      const { exitCode, output } = await runCommand(
+        await createApp('worker-entry', { 'waku.config.ts': `variants/${variant}.config.ts` }),
+      );
+      expect(exitCode, output).toBe(1);
+      expect(output).toContain(`[waku-cloudflare] ${message}`);
+      expect(output).toMatch(versionsFound);
+    });
+  }
 }

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Plugin } from 'vite';
+import type { Plugin, PluginOption } from 'vite';
 import { errorWithVersions } from './versions.ts';
 
 // Cloudflare's virtual module that follows the user's `main`. It also adds the Node globals
@@ -32,6 +32,21 @@ async function readConfig(file: string): Promise<{ main?: string }> {
   return JSON.parse(await fs.readFile(file, 'utf8'));
 }
 
+// How the errors tell users to add the Cloudflare plugin.
+const CLOUDFLARE_CALL =
+  "cloudflare({ viteEnvironment: { name: 'rsc', childEnvironments: ['ssr'] } })";
+
+// Only version 2 of the Cloudflare plugin has a plugin with this name.
+const CLOUDFLARE_V2 = 'vite-plugin-cloudflare:build-output';
+
+async function hasPlugin(option: PluginOption, name: string): Promise<boolean> {
+  const plugin = await option;
+  if (!plugin) return false;
+  if (!Array.isArray(plugin)) return plugin.name === name;
+  for (const item of plugin) if (await hasPlugin(item, name)) return true;
+  return false;
+}
+
 /**
  * Makes everything that the `main` module of the Wrangler config exports work in a Waku app:
  * Durable Objects, Workflows, `WorkerEntrypoint` classes and a custom `fetch`, which can have a
@@ -42,16 +57,18 @@ async function readConfig(file: string): Promise<{ main?: string }> {
 export function workerEntry(): Plugin {
   let output: { configFile: string; worker: string; build: string } | undefined;
   let usedBuildEntry = false;
+  let preview = false;
 
   return {
     name: 'waku-cloudflare:worker-entry',
     // The hooks below share the state above.
     sharedDuringBuild: true,
     config: {
-      // `cloudflare()` reads `wrangler.json` in its own `config` hook.
+      // `cloudflare()` reads `wrangler.json` in its own `config` hook, and version 2 throws there.
       order: 'pre',
-      async handler(_config, { command, isPreview }) {
-        if (isPreview) {
+      async handler({ plugins, root }, { command, isPreview }) {
+        preview = !!isPreview;
+        if (preview) {
           // Waku's preview server for static generation. Waku saved `wrangler.json` before it
           // started the server, and restores it afterwards, also when static generation fails.
           if (output) {
@@ -64,12 +81,56 @@ export function workerEntry(): Plugin {
           }
           return;
         }
+        if (await hasPlugin(plugins, CLOUDFLARE_V2)) {
+          throw errorWithVersions(
+            'version 2 of `@cloudflare/vite-plugin` is not supported. Expected version 1. ' +
+              'Install it as `@cloudflare/vite-plugin@1`, and keep your Wrangler config.',
+            root ?? process.cwd(),
+            this.meta.viteVersion,
+          );
+        }
         // Added next to Waku's own `index` input, which Waku and the Cloudflare plugin both need.
         const input = {
           worker: WORKER_ENTRY,
           ...(command === 'build' && { build: BUILD_ENTRY }),
         };
         return { environments: { rsc: { build: { rolldownOptions: { input } } } } };
+      },
+    },
+    configResolved: {
+      order: 'pre',
+      handler(config) {
+        // A preview only serves what is already built.
+        if (preview) return;
+        const fail = (message: string) =>
+          errorWithVersions(message, config.root, this.meta.viteVersion);
+
+        if (!config.plugins.some((plugin) => plugin.name === 'vite-plugin-cloudflare')) {
+          throw fail(
+            '`cloudflare()` is missing. Expected it next to `workerEntry()` in the ' +
+              `\`vite.plugins\` of your Waku config. Add \`${CLOUDFLARE_CALL}\`, imported from ` +
+              '`@cloudflare/vite-plugin`.',
+          );
+        }
+        // Waku always defines `rsc`. `cloudflare()` adds this condition to the environments that
+        // it runs, and without `viteEnvironment` it runs one named after the Worker instead.
+        const rsc = config.environments.rsc;
+        if (!rsc?.resolve.conditions.includes('workerd')) {
+          throw fail(
+            '`cloudflare()` does not run the `rsc` environment, where Waku runs. ' +
+              `Expected \`${CLOUDFLARE_CALL}\` in your Waku config, and \`main\` in your ` +
+              'Wrangler config. Add what is missing.',
+          );
+        }
+        // Without Waku's `index` input, the one that `cloudflare()` adds is left.
+        const { index } = { ...(rsc.build.rolldownOptions.input as { index?: string }) };
+        if (!index || index === WORKER_ENTRY) {
+          throw fail(
+            "Waku's `index` input is missing from the `rsc` environment. Expected Waku's server " +
+              'entry there. Check that no other plugin changes the inputs of the `rsc` ' +
+              'environment, and that the versions are ones that waku-cloudflare supports.',
+          );
+        }
       },
     },
     resolveId(id) {

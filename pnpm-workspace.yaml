@@ -13,6 +13,8 @@ catalog:
   '@types/react-dom': 19.3.0
   '@vitejs/plugin-react': 6.4.0
   babel-plugin-react-compiler: 1.0.0
+  # Only for the test that v2 stops the build. The alias keeps v1 installed next to it.
+  cloudflare-vite-plugin-v2: npm:@cloudflare/vite-plugin@2.2.3
   hono: 4.13.28
   react: 19.3.1
   react-dom: 19.3.1
