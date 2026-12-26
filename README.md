@@ -140,7 +140,7 @@ In `waku dev`, scripts aren't under `/assets/`, so a login page can't load them 
 
 ## Testing
 
-`createTestHarness` from `wrangler` (4.99.0 or newer) runs the built Worker with its bindings. This example tests the app from [Usage](#usage):
+`createTestHarness` from `wrangler` runs the built Worker with its bindings. This example tests the app from [Usage](#usage), and needs `wrangler` 4.104.0 or newer:
 
 ```js
 // test/worker.test.mjs
