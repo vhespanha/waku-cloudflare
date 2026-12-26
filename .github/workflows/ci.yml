@@ -26,7 +26,11 @@ jobs:
   versions:
     uses: ./.github/workflows/version-sets.yml
     with:
-      sets: '["pinned", "oldest"]'
+      sets: |
+        [
+          { "set": "pinned", "node": 24 },
+          { "set": "oldest", "node": 24 }
+        ]
 
   # The check that `main` requires. It fails when a version set fails or is skipped.
   test:

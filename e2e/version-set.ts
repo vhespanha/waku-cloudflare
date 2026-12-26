@@ -2,7 +2,10 @@
 // It only changes the `catalog` in pnpm-workspace.yaml. `git checkout` restores the pinned set.
 import { execFileSync } from 'node:child_process';
 
-/** What each set changes in the catalog. The other entries keep their pinned version. */
+/**
+ * What each set changes in the catalog: a version, or a tag that is looked up on npm.
+ * The other entries keep their pinned version.
+ */
 const sets: Record<string, Record<string, string>> = {
   pinned: {},
   // The lower ends of `peerDependencies` in package.json, and the first `wrangler` with
@@ -13,6 +16,14 @@ const sets: Record<string, Record<string, string>> = {
     vite: '8.3.7',
     waku: '1.0.0-rc.6',
     wrangler: '4.99.0',
+  },
+  newest: {
+    // `latest` is version 2.
+    '@cloudflare/vite-plugin': 'latest-1',
+    '@cloudflare/workers-types': 'latest',
+    vite: 'latest',
+    waku: 'latest',
+    wrangler: 'latest',
   },
 };
 
@@ -27,14 +38,10 @@ if (!set) {
 }
 
 const catalog = JSON.parse(pnpm('config', 'get', 'catalog', '--json'));
-for (const dependency of Object.keys(set)) {
+for (const [dependency, versionOrTag] of Object.entries(set)) {
   if (!(dependency in catalog)) throw new Error(`${dependency} is not in the catalog.`);
+  // Writes the version, not the tag: for a tag, pnpm skips versions published in the last day.
+  catalog[dependency] = pnpm('view', `${dependency}@${versionOrTag}`, 'version').trim();
+  console.log(`${dependency} ${catalog[dependency]}`);
 }
-pnpm(
-  'config',
-  'set',
-  '--location=project',
-  '--json',
-  'catalog',
-  JSON.stringify({ ...catalog, ...set }),
-);
+pnpm('config', 'set', '--location=project', '--json', 'catalog', JSON.stringify(catalog));

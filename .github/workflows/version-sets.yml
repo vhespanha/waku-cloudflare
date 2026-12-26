@@ -1,4 +1,4 @@
-# Packs the library once and tests that file on every version set in `sets`.
+# Packs the library once and tests that file on every version set and Node version in `sets`.
 # The file stays available to the calling workflow as the artifact `package`.
 name: Version sets
 
@@ -6,7 +6,9 @@ on:
   workflow_call:
     inputs:
       sets:
-        description: JSON array of version sets, named in e2e/version-set.ts
+        description: >-
+          JSON array such as [{ "set": "oldest", "node": 24 }]. The sets are in e2e/version-set.ts,
+          and the Node versions are the dev shells in flake.nix.
         required: true
         type: string
 
@@ -31,16 +33,17 @@ jobs:
           if-no-files-found: error
 
   test:
-    name: ${{ matrix.set }}
+    name: ${{ matrix.set }}, Node ${{ matrix.node }}
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        set: ${{ fromJSON(inputs.sets) }}
+        include: ${{ fromJSON(inputs.sets) }}
     env:
       PACKED_FILE: package.tgz
+      DEV_SHELL: .#node${{ matrix.node }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,10 +52,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package
-      - run: nix develop -c pnpm version-set ${{ matrix.set }}
+      - run: nix develop "$DEV_SHELL" -c pnpm version-set ${{ matrix.set }}
       - run: >-
-          nix develop -c pnpm config set --location=project --json
+          nix develop "$DEV_SHELL" -c pnpm config set --location=project --json
           overrides '{ "waku-cloudflare": "file:package.tgz" }'
       # The set and the override change the lockfile. Everything else stays pinned.
-      - run: nix develop -c pnpm install --no-frozen-lockfile
-      - run: nix develop -c pnpm test
+      - run: nix develop "$DEV_SHELL" -c pnpm install --no-frozen-lockfile
+      - run: nix develop "$DEV_SHELL" -c pnpm test
