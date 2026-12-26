@@ -1,4 +1,5 @@
 # Finds out within a day that a new Waku, Cloudflare plugin, wrangler or Vite breaks the library.
+# Also tags the newest published version.
 name: Daily
 
 on:
@@ -60,3 +61,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: The newest versions break the library
+
+  # Tags the newest version on npm, if it was built from a commit here and has no tag yet. It
+  # doesn't wait for the tests. It's the only job that can write to the repo's contents, so it
+  # installs no packages.
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # The commit can be older than the tip of `main`. The push needs the credentials.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop -c node e2e/tag-version.ts waku-cloudflare

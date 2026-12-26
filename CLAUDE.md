@@ -17,7 +17,7 @@ Node and pnpm exist only inside the dev shell: use direnv, or `nix develop -c <c
 
 CI runs the tests once per version set, against the packed library (`.github/workflows/version-sets.yml`). To try a set locally, run `pnpm version-set oldest`, then `pnpm install --no-frozen-lockfile`. Restore `pnpm-workspace.yaml` and `pnpm-lock.yaml` with git afterwards. For another Node version, use `nix develop .#node22` or `.#node26`.
 
-`daily.yml` tests the newest set (`pnpm version-set newest`) every day and reports a failure in one open issue. If the break is real, publish a patch that supports the new version or excludes it.
+`daily.yml` tests the newest set (`pnpm version-set newest`) every day and reports a failure in one open issue. If the break is real, publish a patch that supports the new version or excludes it. A separate job in it tags the newest version on npm (`e2e/tag-version.ts`).
 
 ## Agent skills
 
