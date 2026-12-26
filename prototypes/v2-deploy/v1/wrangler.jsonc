@@ -1,0 +1,50 @@
+{
+  "name": "waku-v2-deploy-check",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": [
+    "nodejs_als"
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist/public",
+    "html_handling": "drop-trailing-slash",
+    "run_worker_first": [
+      "/*",
+      "!/assets/*"
+    ]
+  },
+  "vars": {
+    "MY_VAR": "v1"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "COUNTER",
+        "class_name": "Counter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Counter"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "binding": "FLOW",
+      "name": "waku-v2-deploy-check-flow",
+      "class_name": "Flow"
+    }
+  ],
+  "services": [
+    {
+      "binding": "RPC",
+      "service": "waku-v2-deploy-check",
+      "entrypoint": "Rpc"
+    }
+  ]
+}
