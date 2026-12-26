@@ -48,7 +48,7 @@ export default defineConfig({
 });
 ```
 
-Write a Worker entry that exports your classes and a `fetch` that calls Waku:
+Write a Worker entry that exports your classes and a `fetch` that calls Waku. This example has one Durable Object:
 
 ```ts
 // src/worker.ts
@@ -62,6 +62,19 @@ export default {
     return waku.fetch(req, env, ctx);
   },
 } satisfies ExportedHandler<Env>;
+```
+
+```ts
+// src/counter.ts
+import { DurableObject } from 'cloudflare:workers';
+
+export class Counter extends DurableObject {
+  async increment() {
+    const count = ((await this.ctx.storage.get<number>('count')) ?? 0) + 1;
+    await this.ctx.storage.put('count', count);
+    return count;
+  }
+}
 ```
 
 `Env` is the type that `npx wrangler types` generates. The default export can also be a `WorkerEntrypoint` class. If you don't need a custom `fetch`, write `export { default } from './waku.server';` instead.

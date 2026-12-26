@@ -28,19 +28,30 @@ function build() {
   run(process.execPath, ['node_modules/waku/cli.js', 'build']);
 }
 
+/** The last file that `wrangler` wrote to its output directory. The names start with the time. */
+function newestOutput(dir: string) {
+  const files = fs.readdirSync(dir).filter((name) => name.startsWith('wrangler-output-'));
+  const newest = files.toSorted().at(-1);
+  if (!newest) throw new Error(`wrangler wrote no output to ${dir}.`);
+  return path.join(dir, newest);
+}
+
 /** Deploys the app, and returns where it runs and which version was deployed. */
 function deploy() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-worker-'));
-  const outputFile = path.join(dir, 'wrangler.ndjson');
+  // Workers Builds may set these to read the output itself, so they stay as they are.
+  const { WRANGLER_OUTPUT_FILE_PATH: file, WRANGLER_OUTPUT_FILE_DIRECTORY } = process.env;
+  const dir =
+    WRANGLER_OUTPUT_FILE_DIRECTORY || fs.mkdtempSync(path.join(os.tmpdir(), 'test-worker-'));
   run(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'deploy'], {
-    env: { ...process.env, WRANGLER_OUTPUT_FILE_PATH: outputFile },
+    env: { ...process.env, WRANGLER_OUTPUT_FILE_DIRECTORY: dir },
   });
   const entries = fs
-    .readFileSync(outputFile, 'utf8')
+    .readFileSync(file || newestOutput(dir), 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line));
-  const deployed = entries.find(({ type }) => type === 'deploy');
+  // Earlier commands can have written to the same file.
+  const deployed = entries.findLast(({ type }) => type === 'deploy');
   const url = deployed?.targets?.find((target: string) => /^https?:/.test(target));
   if (!url || !deployed.version_id) {
     throw new Error(`wrangler did not report a URL and a version: ${JSON.stringify(deployed)}`);
@@ -81,7 +92,17 @@ async function check(url: string, version: string) {
       const [first, second] = [await count(), await count()];
       if (!(second > first)) throw new Error(`The count went from ${first} to ${second}.`);
     },
-    Workflow: () => expectBody('/workflow', 'workflow=complete: hello from the workflow'),
+    // The page waits up to 25 seconds for the Workflow. Right after a deploy that can be too short.
+    async Workflow() {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await expectBody('/workflow', 'workflow=complete: hello from the workflow');
+        } catch (error) {
+          if (attempt === 3) throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    },
     WorkerEntrypoint: () => expectBody('/rpc', 'rpc=hello waku'),
     'custom fetch': () => expectBody('/own-route', 'answered by the custom fetch'),
     'static page': () => expectBody('/static', 'var=from-var'),

@@ -55,9 +55,12 @@ async function hasPlugin(option: PluginOption, name: string): Promise<boolean> {
  * Add it next to `cloudflare()` in `waku.config.ts`, in either order.
  */
 export function workerEntry(): Plugin {
-  let output: { configFile: string; worker: string; build: string } | undefined;
+  // Where the build wrote `wrangler.json`, and the entry chunks that its `main` can name.
+  let builtFiles: { configFile: string; worker: string; build: string } | undefined;
   let usedBuildEntry = false;
   let preview = false;
+  // Makes the errors of every hook. Set by the `config` hook, which runs first.
+  let fail: (message: string) => Error;
 
   return {
     name: 'waku-cloudflare:worker-entry',
@@ -71,22 +74,23 @@ export function workerEntry(): Plugin {
         if (preview) {
           // Waku's preview server for static generation. Waku saved `wrangler.json` before it
           // started the server, and restores it afterwards, also when static generation fails.
-          if (output) {
-            const config = await readConfig(output.configFile);
+          if (builtFiles) {
+            const config = await readConfig(builtFiles.configFile);
             await fs.writeFile(
-              output.configFile,
-              JSON.stringify({ ...config, main: output.build }),
+              builtFiles.configFile,
+              JSON.stringify({ ...config, main: builtFiles.build }),
             );
             usedBuildEntry = true;
           }
           return;
         }
+        const { viteVersion } = this.meta;
+        fail = (message) => errorWithVersions(message, path.resolve(root ?? '.'), viteVersion);
+
         if (await hasPlugin(plugins, CLOUDFLARE_V2)) {
-          throw errorWithVersions(
+          throw fail(
             'version 2 of `@cloudflare/vite-plugin` is not supported. Expected version 1. ' +
               'Install it as `@cloudflare/vite-plugin@1`, and keep your Wrangler config.',
-            root ?? process.cwd(),
-            this.meta.viteVersion,
           );
         }
         // Added next to Waku's own `index` input, which Waku and the Cloudflare plugin both need.
@@ -102,9 +106,6 @@ export function workerEntry(): Plugin {
       handler(config) {
         // A preview only serves what is already built.
         if (preview) return;
-        const fail = (message: string) =>
-          errorWithVersions(message, config.root, this.meta.viteVersion);
-
         if (!config.plugins.some((plugin) => plugin.name === 'vite-plugin-cloudflare')) {
           throw fail(
             '`cloudflare()` is missing. Expected it next to `workerEntry()` in the ' +
@@ -126,9 +127,9 @@ export function workerEntry(): Plugin {
         const { index } = { ...(rsc.build.rolldownOptions.input as { index?: string }) };
         if (!index || index === WORKER_ENTRY) {
           throw fail(
-            "Waku's `index` input is missing from the `rsc` environment. Expected Waku's server " +
-              'entry there. Check that no other plugin changes the inputs of the `rsc` ' +
-              'environment, and that the versions are ones that waku-cloudflare supports.',
+            "Waku's `index` input is missing from the `rsc` environment. Expected the module " +
+              "that exports Waku's `fetch` there. Check that no other plugin changes the inputs of " +
+              'the `rsc` environment, and that the versions are ones that waku-cloudflare supports.',
           );
         }
       },
@@ -146,8 +147,6 @@ export function workerEntry(): Plugin {
       handler(_options, bundle) {
         if (this.environment.name !== 'rsc') return;
         const { root, build } = this.environment.config;
-        const fail = (message: string) => errorWithVersions(message, root, this.meta.viteVersion);
-
         const config = bundle['wrangler.json'];
         if (config?.type !== 'asset') {
           throw fail(
@@ -167,25 +166,22 @@ export function workerEntry(): Plugin {
               'the inputs or removes files of the `rsc` environment.',
           );
         };
-        output = {
+        builtFiles = {
           configFile: path.resolve(root, build.outDir, config.fileName),
           worker: entry('worker', 'Worker entry'),
           build: entry('build', 'build entry'),
         };
         config.source = JSON.stringify({
           ...JSON.parse(String(config.source)),
-          main: output.worker,
+          main: builtFiles.worker,
         });
       },
     },
     buildApp: {
       // After Waku's static generation.
       order: 'post',
-      async handler(builder) {
-        const fail = (message: string) =>
-          errorWithVersions(message, builder.config.root, this.meta.viteVersion);
-
-        if (!output || !usedBuildEntry) {
+      async handler() {
+        if (!builtFiles || !usedBuildEntry) {
           throw fail(
             'static generation did not use the build entry, so static pages can be missing. ' +
               "Expected Waku's preview server to run the `config` hook of `workerEntry()`. " +
@@ -193,11 +189,11 @@ export function workerEntry(): Plugin {
               'are ones that waku-cloudflare supports.',
           );
         }
-        const { main } = await readConfig(output.configFile);
-        if (main !== output.worker) {
+        const { main } = await readConfig(builtFiles.configFile);
+        if (main !== builtFiles.worker) {
           throw fail(
-            `\`main\` is not the Worker entry in ${output.configFile}, so don't deploy this ` +
-              `build. Expected \`${output.worker}\` and found \`${main}\`. Check that no other ` +
+            `\`main\` is not the Worker entry in ${builtFiles.configFile}, so don't deploy this ` +
+              `build. Expected \`${builtFiles.worker}\` and found \`${main}\`. Check that no other ` +
               'plugin changes that file, and that the versions are ones that waku-cloudflare ' +
               'supports.',
           );

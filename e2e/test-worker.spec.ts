@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -6,10 +5,17 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { createApp, startBuiltWorker, type Server } from './app.ts';
+import { run } from './run.ts';
 
 // The deploy command runs against a stand-in for `wrangler`, which reports a local URL as deployed.
 // `playwright.config.ts` also keeps the real `wrangler` from reaching Cloudflare.
 const script = path.join(import.meta.dirname, 'test-worker.ts');
+const noCi = {
+  WORKERS_CI: '',
+  WORKERS_CI_BRANCH: '',
+  WRANGLER_OUTPUT_FILE_PATH: '',
+  WRANGLER_OUTPUT_FILE_DIRECTORY: '',
+};
 const workersBuilds = { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' };
 
 type Answer = { status: number; body: string };
@@ -55,16 +61,9 @@ async function deploy(
     },
   });
   try {
-    const child = spawn(process.execPath, [script, 'deploy'], {
-      cwd: dir,
-      env: { ...process.env, WORKERS_CI: '', WORKERS_CI_BRANCH: '', ...env },
-    });
-    let output = '';
-    child.stdout.on('data', (chunk) => (output += chunk));
-    child.stderr.on('data', (chunk) => (output += chunk));
-    const [exitCode] = await once(child, 'close');
+    const result = await run([script, 'deploy'], { cwd: dir, env: { ...noCi, ...env } });
     const wranglerArgs = await fs.readFile(deployed, 'utf8').catch(() => undefined);
-    return { exitCode: exitCode as number | null, output, wranglerArgs };
+    return { ...result, wranglerArgs };
   } finally {
     server.close();
   }
@@ -78,7 +77,9 @@ async function replaceWrangler({ deployed, output }: { deployed: string; output:
     path.join(bin, 'wrangler.js'),
     `const fs = require('node:fs');
     fs.writeFileSync(${JSON.stringify(deployed)}, process.argv.slice(2).join(' '));
-    fs.appendFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH, ${JSON.stringify(
+    const { WRANGLER_OUTPUT_FILE_PATH: file, WRANGLER_OUTPUT_FILE_DIRECTORY: dir } = process.env;
+    const name = 'wrangler-output-' + new Date().toISOString().replace(/[T:.]/g, '-') + '.json';
+    fs.appendFileSync(file || dir + '/' + name, ${JSON.stringify(
       `{"type":"wrangler-session"}\n${JSON.stringify(output)}\n`,
     )});`,
   );
@@ -124,6 +125,45 @@ test('the deploy command waits until the new version answers', async () => {
   });
   expect(exitCode, output).toBe(0);
   expect(requests).toBe(3);
+});
+
+test('the deploy command waits for a Workflow that starts slowly', async () => {
+  let requests = 0;
+  const { exitCode, output } = await deploy((req) =>
+    req.url === '/workflow' && ++requests < 3
+      ? { status: 200, body: 'workflow=queued: undefined' }
+      : undefined,
+  );
+  expect(exitCode, output).toBe(0);
+  expect(requests).toBe(3);
+});
+
+// Workers Builds may read the output of `wrangler` too.
+test('the deploy command leaves the output of wrangler where the environment asks for it', async () => {
+  const outputs = test.info().outputPath('outputs');
+  await fs.mkdir(outputs);
+  const file = path.join(outputs, 'wrangler-output-2026-01-01.json');
+  const earlier = `${JSON.stringify({ type: 'deploy', version_id: 'earlier', targets: ['http://localhost:1'] })}\n`;
+  await fs.writeFile(file, earlier);
+
+  const toDirectory = await deploy(undefined, {
+    ...workersBuilds,
+    WRANGLER_OUTPUT_FILE_DIRECTORY: outputs,
+  });
+  expect(toDirectory.exitCode, toDirectory.output).toBe(0);
+  const added = (await fs.readdir(outputs)).filter((name) => name !== path.basename(file));
+  expect(added).toHaveLength(1);
+  expect(await fs.readFile(path.join(outputs, added[0]!), 'utf8')).toContain(version);
+  expect(await fs.readFile(file, 'utf8')).toBe(earlier);
+
+  const toFile = await deploy(undefined, {
+    ...workersBuilds,
+    WRANGLER_OUTPUT_FILE_PATH: file,
+    WRANGLER_OUTPUT_FILE_DIRECTORY: outputs,
+  });
+  expect(toFile.exitCode, toFile.output).toBe(0);
+  expect(await fs.readFile(file, 'utf8')).toContain(version);
+  expect(await fs.readdir(outputs)).toHaveLength(2);
 });
 
 for (const [where, env] of [

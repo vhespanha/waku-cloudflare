@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import { connect, createServer } from 'node:net';
 import path from 'node:path';
 import { createTestHarness } from 'wrangler';
+import { run, start } from './run.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generated = ['dist', '.wrangler', '.vite'];
@@ -38,33 +38,14 @@ export async function createApp(name: string, replace: Record<string, string> = 
   return dir;
 }
 
-function start(dir: string, bin: string, args: string[]) {
-  const { FORCE_COLOR: _, ...env } = process.env;
-  const child = spawn(process.execPath, [path.join('node_modules', bin), ...args], {
-    cwd: dir,
-    env: { ...env, CI: '1', NO_COLOR: '1', WRANGLER_SEND_METRICS: 'false' },
-  });
-  const result = { child, output: '' };
-  child.stdout.on('data', (chunk) => (result.output += chunk));
-  child.stderr.on('data', (chunk) => (result.output += chunk));
-  return result;
-}
+const wakuCli = 'node_modules/waku/cli.js';
 
-async function run(dir: string, bin: string, args: string[]) {
-  const command = start(dir, bin, args);
-  const [exitCode] = await once(command.child, 'close');
-  return { exitCode: exitCode as number | null, output: command.output };
-}
-
-export const wakuBuild = (dir: string) => run(dir, 'waku/cli.js', ['build']);
+export const wakuBuild = (dir: string) => run([wakuCli, 'build'], { cwd: dir });
 
 /** Runs `waku dev` for a setup that must stop it. If it starts anyway, this kills it. */
 export async function wakuDevExit(dir: string) {
-  const dev = start(dir, 'waku/cli.js', ['dev', '--port', String(await freePort())]);
-  const timer = setTimeout(() => dev.child.kill(), 30_000);
-  const [exitCode] = await once(dev.child, 'close');
-  clearTimeout(timer);
-  return { exitCode: exitCode as number | null, output: dev.output };
+  const port = String(await freePort());
+  return run([wakuCli, 'dev', '--port', port], { cwd: dir, timeout: 30_000 });
 }
 
 /** Replaces the Cloudflare plugin of an app with version 2. */
@@ -76,7 +57,7 @@ export async function installPluginV2(dir: string) {
 }
 
 export const wrangler = (dir: string, ...args: string[]) =>
-  run(dir, 'wrangler/bin/wrangler.js', args);
+  run(['node_modules/wrangler/bin/wrangler.js', ...args], { cwd: dir });
 
 /** Builds the app and runs the built Worker. */
 export async function startBuiltWorker(dir: string): Promise<Server> {
@@ -108,7 +89,7 @@ export async function serveBuild(dir: string, main?: string): Promise<Server> {
 /** Runs the app with `waku dev`. */
 export async function startWakuDev(dir: string): Promise<Server> {
   const port = await freePort();
-  const dev = start(dir, 'waku/cli.js', ['dev', '--port', String(port)]);
+  const dev = start([wakuCli, 'dev', '--port', String(port)], { cwd: dir });
   const closed = once(dev.child, 'close');
   const url = new URL(`http://localhost:${port}`);
   const server: Server = {

@@ -31,6 +31,6 @@ First create a Worker named `worker-entry` from Cloudflare's "Hello World" templ
 Both are in `e2e/test-worker.ts` and refuse to run outside Workers Builds or on another branch.
 
 - **Build:** packs the library, installs that file in the test apps and builds the app.
-- **Deploy:** runs `wrangler deploy`, waits up to 3 minutes until the new version answers, then runs the checks.
+- **Deploy:** runs `wrangler deploy`, waits up to 3 minutes until the new version answers, then runs the checks. The Workflow check gets three tries of up to 30 seconds.
 
 `e2e/test-worker.spec.ts` tests the deploy command against a local server. The tests can't deploy: `playwright.config.ts` points `wrangler` away from Cloudflare.

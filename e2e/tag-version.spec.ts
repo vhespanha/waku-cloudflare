@@ -1,10 +1,11 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { run } from './run.ts';
 
 // Every tag goes to a local repo. Only the first test reads the real npm registry.
 const script = path.join(import.meta.dirname, 'tag-version.ts');
@@ -26,15 +27,7 @@ async function tagVersion(target: string, registry: string) {
   const clone = test.info().outputPath('clone');
   await fs.rm(clone, { recursive: true, force: true });
   git('.', 'clone', '--quiet', origin, clone);
-  const child = spawn(process.execPath, [script, target], {
-    cwd: clone,
-    env: { ...process.env, npm_config_registry: registry },
-  });
-  let output = '';
-  child.stdout.on('data', (chunk) => (output += chunk));
-  child.stderr.on('data', (chunk) => (output += chunk));
-  const [exitCode] = await once(child, 'close');
-  return { exitCode: exitCode as number | null, output };
+  return run([script, target], { cwd: clone, env: { npm_config_registry: registry } });
 }
 
 test('tags the commit that a published package was built from', async () => {

@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
   builtMain,
@@ -38,8 +40,8 @@ for (const [mode, startServer] of modes) {
 
       let server: Server | undefined;
 
-      const get = async (path: string) => {
-        const res = await server!.fetch(path, { headers: login });
+      const get = async (route: string) => {
+        const res = await server!.fetch(route, { headers: login });
         const body = await res.text();
         expect(res.status, body).toBe(200);
         return body;
@@ -85,7 +87,7 @@ test('wrangler deploy finds every binding without --config', async () => {
 
   const deploy = await wrangler(dir, 'deploy', '--dry-run');
   expect(deploy.exitCode, deploy.output).toBe(0);
-  for (const binding of ['ASSETS', 'COUNTER', 'FLOW', 'MY_VAR', 'RPC']) {
+  for (const binding of ['ASSETS', 'COUNTER', 'FLOW', 'MY_VAR', 'RPC', 'VERSION']) {
     expect(deploy.output).toContain(`env.${binding} `);
   }
 });
@@ -116,9 +118,17 @@ for (const [kind, replace] of [
 for (const [mode, startServer] of modes) {
   test(`the README's login setup protects static files, ${mode}`, async () => {
     const dir = await createApp('worker-entry', {
-      'wrangler.jsonc': 'variants/login-setup.wrangler.jsonc',
       'src/worker.ts': 'variants/login-setup.worker.ts',
     });
+    const config = path.join(dir, 'wrangler.jsonc');
+    const assets = '"assets": {';
+    await fs.writeFile(
+      config,
+      (await fs.readFile(config, 'utf8')).replace(
+        assets,
+        `${assets} "run_worker_first": ["/*", "!/assets/*"],`,
+      ),
+    );
     const server = await startServer(dir);
     try {
       for (const [file, content] of [
