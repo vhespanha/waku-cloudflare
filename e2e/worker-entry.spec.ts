@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test';
 import {
   builtMain,
   createApp,
-  hasSince,
   installPluginV2,
   serveBuild,
   startBuiltWorker,
@@ -153,11 +152,7 @@ test('main is the Worker entry after static generation fails', async () => {
     'src/pages/static.tsx': 'variants/failing.page.tsx',
   });
   const { exitCode, output } = await wakuBuild(dir);
-  // Before @cloudflare/vite-plugin 1.65.0, the preview server ends the response as if nothing
-  // failed. Waku then exits with 0 and no static files, also without this library.
-  if (await hasSince(dir, '@cloudflare/vite-plugin', 1, 65)) {
-    expect(exitCode, output).not.toBe(0);
-  }
+  expect(exitCode, output).not.toBe(0);
   expect(output).toContain('this page fails');
   expect(await builtMain(dir)).toBe('worker.js');
 });

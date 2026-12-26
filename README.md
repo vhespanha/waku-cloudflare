@@ -20,7 +20,7 @@ npm install --save-dev waku-cloudflare
 | Package | Supported versions |
 | --- | --- |
 | `waku` | `^1.0.0-rc.6` |
-| `@cloudflare/vite-plugin` | `>=1.40.1 <1.69.0 \|\| ^1.69.1` |
+| `@cloudflare/vite-plugin` | `>=1.65.0 <1.69.0 \|\| ^1.69.1` |
 | `vite` | `^8.3.7` |
 | Node | `^22.15.0 \|\| ^24.0.0 \|\| ^26.0.0` |
 
@@ -140,7 +140,7 @@ In `waku dev`, scripts aren't under `/assets/`, so a login page can't load them 
 
 ## Testing
 
-`createTestHarness` from `wrangler` runs the built Worker with its bindings. This example tests the app from [Usage](#usage), and needs `wrangler` 4.104.0 or newer:
+`createTestHarness` from `wrangler` runs the built Worker with its bindings. This example tests the app from [Usage](#usage):
 
 ```js
 // test/worker.test.mjs
