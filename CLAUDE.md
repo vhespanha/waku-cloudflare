@@ -15,6 +15,8 @@ A library, separate from Waku, for running Waku on Cloudflare Workers. Before pl
 
 Node and pnpm exist only inside the dev shell: use direnv, or `nix develop -c <command>`. CI runs two commands: `nix flake check` and `nix develop -c pnpm test`. Run `pnpm install` first. `pnpm format` fixes formatting.
 
+CI runs the tests once per version set, against the packed library (`.github/workflows/version-sets.yml`). To try a set locally, run `pnpm version-set oldest`, then `pnpm install --no-frozen-lockfile`. Restore `pnpm-workspace.yaml` and `pnpm-lock.yaml` with git afterwards.
+
 ## Agent skills
 
 ### Issue tracker
