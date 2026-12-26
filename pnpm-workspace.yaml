@@ -1,0 +1,21 @@
+packages:
+  - e2e/fixtures/*
+
+# The versions every test app uses. Changing the set tested means changing only this block.
+catalog:
+  '@cloudflare/vite-plugin': 1.72.4
+  '@cloudflare/workers-types': 5.20261217.1
+  '@types/react': 19.3.4
+  '@types/react-dom': 19.3.0
+  react: 19.3.1
+  react-dom: 19.3.1
+  react-server-dom-webpack: 19.3.1
+  typescript: 7.1.2
+  vite: 8.4.6
+  waku: 1.0.0-rc.7
+  wrangler: 4.177.0
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true

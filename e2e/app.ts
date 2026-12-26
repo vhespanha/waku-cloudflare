@@ -1,0 +1,107 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs/promises';
+import { connect, createServer, type AddressInfo } from 'node:net';
+import path from 'node:path';
+import { createTestHarness } from 'wrangler';
+
+const root = path.resolve(import.meta.dirname, '..');
+const generated = ['dist', '.wrangler', '.vite'];
+
+export type Server = {
+  fetch(path: string): Promise<{ status: number; text(): Promise<string> }>;
+  close(): Promise<void>;
+};
+
+/**
+ * Copies a test app, so that every test builds and stores data in its own directory.
+ * `replace` maps a file of the app to the variant that takes its place.
+ */
+export async function createApp(name: string, replace: Record<string, string> = {}) {
+  await fs.mkdir(path.join(root, 'test-results'), { recursive: true });
+  const dir = await fs.mkdtemp(path.join(root, 'test-results', `${name}-`));
+  await fs.cp(path.join(import.meta.dirname, 'fixtures', name), dir, {
+    recursive: true,
+    filter: (source) => !generated.includes(path.basename(source)),
+  });
+  for (const [file, variant] of Object.entries(replace)) {
+    await fs.copyFile(path.join(dir, variant), path.join(dir, file));
+  }
+  return dir;
+}
+
+function start(dir: string, bin: string, args: string[]) {
+  const { FORCE_COLOR: _, ...env } = process.env;
+  const child = spawn(process.execPath, [path.join('node_modules', bin), ...args], {
+    cwd: dir,
+    env: { ...env, CI: '1', NO_COLOR: '1', WRANGLER_SEND_METRICS: 'false' },
+  });
+  const result = { child, output: '' };
+  child.stdout.on('data', (chunk) => (result.output += chunk));
+  child.stderr.on('data', (chunk) => (result.output += chunk));
+  return result;
+}
+
+async function run(dir: string, bin: string, args: string[]) {
+  const command = start(dir, bin, args);
+  const [exitCode] = await once(command.child, 'close');
+  return { exitCode: exitCode as number | null, output: command.output };
+}
+
+export const wakuBuild = (dir: string) => run(dir, 'waku/cli.js', ['build']);
+
+export const wrangler = (dir: string, ...args: string[]) =>
+  run(dir, 'wrangler/bin/wrangler.js', args);
+
+/** Builds the app and runs the built Worker. */
+export async function startBuiltWorker(dir: string): Promise<Server> {
+  const { exitCode, output } = await wakuBuild(dir);
+  if (exitCode !== 0) throw new Error(`waku build failed:\n${output}`);
+  const harness = createTestHarness({
+    workers: [{ configPath: path.join(dir, 'dist/server/wrangler.json') }],
+  });
+  await harness.listen();
+  return harness;
+}
+
+/** Runs the app with `waku dev`. */
+export async function startWakuDev(dir: string): Promise<Server> {
+  const port = await freePort();
+  const dev = start(dir, 'waku/cli.js', ['dev', '--port', String(port)]);
+  const closed = once(dev.child, 'close');
+  const server: Server = {
+    fetch: (url) => fetch(new URL(url, `http://localhost:${port}`)),
+    async close() {
+      dev.child.kill();
+      await closed;
+    },
+  };
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline && dev.child.exitCode === null) {
+    if (await isListening(port)) return server;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  await server.close();
+  throw new Error(`waku dev did not start:\n${dev.output}`);
+}
+
+async function isListening(port: number) {
+  const socket = connect(port, 'localhost');
+  try {
+    await once(socket, 'connect');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    socket.destroy();
+  }
+}
+
+async function freePort() {
+  const server = createServer().listen(0);
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, 'close');
+  return port;
+}

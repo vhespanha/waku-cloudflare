@@ -11,9 +11,9 @@ A library, separate from Waku, for running Waku on Cloudflare Workers. Before pl
 
 ## Environment
 
-Node and pnpm exist only inside the dev shell: use direnv, or `nix develop -c <command>`. `nix flake check` runs what CI runs.
+Node and pnpm exist only inside the dev shell: use direnv, or `nix develop -c <command>`. CI runs two commands: `nix flake check` lints, and `nix develop -c pnpm test` builds, type-checks and runs the tests. Run `pnpm install` first.
 
-pnpm 11 stops until `pnpm-workspace.yaml` allows build scripts for `esbuild`, `workerd` and `sharp` (`allowBuilds`).
+`@playwright/test` must stay at the version of `playwright-driver` in nixpkgs, so update it together with `flake.lock`.
 
 ## Agent skills
 

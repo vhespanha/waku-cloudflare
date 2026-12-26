@@ -1,0 +1,14 @@
+import waku from './waku.server';
+
+export { Counter } from './counter';
+export { Flow } from './flow';
+export { Rpc } from './rpc';
+
+export default {
+  async fetch(req, env, ctx) {
+    if (new URL(req.url).pathname === '/own-route') {
+      return new Response('answered by the custom fetch');
+    }
+    return waku.fetch(req, env, ctx);
+  },
+} satisfies ExportedHandler<Cloudflare.Env>;
