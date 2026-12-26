@@ -8,7 +8,8 @@ A library, separate from Waku, for running Waku on Cloudflare Workers. Before pl
 - Deploying, publishing to npm and posting upstream (`wakujs/waku`, Cloudflare) each need the user's explicit request.
 - Pin `waku` in tests: release candidates ship breaking changes. Install the v1 Cloudflare plugin as `@cloudflare/vite-plugin@1`, because `latest` is v2.
 - `spikes/` is evidence, not library code. Don't import from it.
-- Add user-visible changes to `CHANGELOG.md` under Unreleased.
+- Add a changeset (`.changeset/<name>.md`) for user-visible changes: before 1.0, `minor` for breaking changes, `patch` for everything else. `changeset version` turns them into the version and its `CHANGELOG.md` entry.
+- Merging a release PR (the output of `changeset version`) needs the user's explicit request, because the merge starts the release.
 
 ## Environment
 
