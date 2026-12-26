@@ -9,6 +9,7 @@ const root = path.resolve(import.meta.dirname, '..');
 const generated = ['dist', '.wrangler', '.vite'];
 
 export type Server = {
+  url: URL;
   fetch(
     url: string,
     init?: { headers?: Record<string, string> },
@@ -27,6 +28,9 @@ export async function createApp(name: string, replace: Record<string, string> = 
     recursive: true,
     filter: (source) => !generated.includes(path.basename(source)),
   });
+  // Makes the copy the root of its own repository, as in a real app. Otherwise Tailwind sees that
+  // `test-results` is ignored by git, and scans all of `node_modules`.
+  await fs.mkdir(path.join(dir, '.git'));
   for (const [file, variant] of Object.entries(replace)) {
     await fs.copyFile(path.join(dir, variant), path.join(dir, file));
   }
@@ -79,8 +83,8 @@ export async function serveBuild(dir: string, main?: string): Promise<Server> {
   const harness = createTestHarness({
     workers: [{ configPath: wranglerJson(dir) }],
   });
-  await harness.listen();
-  return harness;
+  const { url } = await harness.listen();
+  return { url, fetch: harness.fetch, close: () => harness.close() };
 }
 
 /** Runs the app with `waku dev`. */
@@ -88,8 +92,10 @@ export async function startWakuDev(dir: string): Promise<Server> {
   const port = await freePort();
   const dev = start(dir, 'waku/cli.js', ['dev', '--port', String(port)]);
   const closed = once(dev.child, 'close');
+  const url = new URL(`http://localhost:${port}`);
   const server: Server = {
-    fetch: (url, init) => fetch(new URL(url, `http://localhost:${port}`), init),
+    url,
+    fetch: (route, init) => fetch(new URL(route, url), init),
     async close() {
       dev.child.kill();
       await closed;
