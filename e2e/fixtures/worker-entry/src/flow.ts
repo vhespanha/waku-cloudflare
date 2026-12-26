@@ -1,8 +1,4 @@
-import {
-  WorkflowEntrypoint,
-  type WorkflowEvent,
-  type WorkflowStep,
-} from 'cloudflare:workers';
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
 
 export class Flow extends WorkflowEntrypoint {
   override async run(_event: WorkflowEvent<unknown>, step: WorkflowStep) {

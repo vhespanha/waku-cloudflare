@@ -3,11 +3,11 @@
   "version": "0.0.0",
   "description": "Durable Objects, Workflows, WorkerEntrypoint classes and a custom fetch for Waku on Cloudflare Workers",
   "keywords": [
-    "waku",
     "cloudflare",
-    "workers",
     "durable-objects",
-    "vite-plugin"
+    "vite-plugin",
+    "waku",
+    "workers"
   ],
   "license": "MIT",
   "author": "Vinicius Hespanha Souza",
@@ -15,6 +15,10 @@
     "type": "git",
     "url": "git+https://github.com/vhespanha/waku-cloudflare.git"
   },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
   "type": "module",
   "exports": {
     ".": {
@@ -23,25 +27,20 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist",
-    "CHANGELOG.md"
-  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc && pnpm --recursive typecheck",
-    "test": "pnpm build && pnpm typecheck && playwright test",
+    "lint": "oxfmt --check && oxlint --deny-warnings",
+    "format": "oxfmt",
+    "test": "pnpm lint && pnpm build && pnpm typecheck && playwright test",
     "prepack": "pnpm build"
-  },
-  "peerDependencies": {
-    "@cloudflare/vite-plugin": ">=1.40.1 <1.69.0 || ^1.69.1",
-    "vite": "^8.3.7",
-    "waku": "^1.0.0-rc.6"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
     "@playwright/test": "1.65.2",
     "@types/node": "^24.19.5",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-server-dom-webpack": "catalog:",
@@ -49,6 +48,11 @@
     "vite": "catalog:",
     "waku": "catalog:",
     "wrangler": "catalog:"
+  },
+  "peerDependencies": {
+    "@cloudflare/vite-plugin": ">=1.40.1 <1.69.0 || ^1.69.1",
+    "vite": "^8.3.7",
+    "waku": "^1.0.0-rc.6"
   },
   "engines": {
     "node": "^22.15.0 || ^24.0.0 || ^26.0.0"

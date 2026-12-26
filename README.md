@@ -13,7 +13,7 @@ A library that makes [Waku](https://waku.gg) easier to run on Cloudflare Workers
 
 With Nix and direnv, run `direnv allow`. With Nix alone, run `nix develop`. Otherwise you need Node 24 and Corepack.
 
-Run `pnpm install`, then the two commands CI runs: `nix flake check` lints, and `nix develop -c pnpm test` builds the library and tests it on the apps in `e2e/fixtures/`.
+Run `pnpm install`, then the two commands CI runs: `nix flake check` checks the Nix and workflow files, and `nix develop -c pnpm test` lints and builds the library and tests it on the apps in `e2e/fixtures/`.
 
 ## License
 
