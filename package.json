@@ -37,6 +37,7 @@
     "version-set": "node e2e/version-set.ts"
   },
   "devDependencies": {
+    "@changesets/cli": "3.2.0",
     "@cloudflare/vite-plugin": "catalog:",
     "@playwright/test": "1.65.2",
     "@publint/pack": "0.1.7",
