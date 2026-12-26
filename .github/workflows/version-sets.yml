@@ -1,5 +1,6 @@
 # Packs the library once and tests that file on every version set and Node version in `sets`.
 # The file stays available to the calling workflow as the artifact `package`.
+# `pnpm test:packed <set>` does the same locally.
 name: Version sets
 
 on:
@@ -53,9 +54,5 @@ jobs:
         with:
           name: package
       - run: nix develop "$DEV_SHELL" -c pnpm version-set ${{ matrix.set }}
-      - run: >-
-          nix develop "$DEV_SHELL" -c pnpm config set --location=project --json
-          overrides '{ "waku-cloudflare": "file:package.tgz" }'
-      # The set and the override change the lockfile. Everything else stays pinned.
-      - run: nix develop "$DEV_SHELL" -c pnpm install --no-frozen-lockfile
+      - run: nix develop "$DEV_SHELL" -c node e2e/install-packed.ts
       - run: nix develop "$DEV_SHELL" -c pnpm test

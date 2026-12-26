@@ -18,10 +18,7 @@ function build() {
   const pnpm = (...args: string[]) => run('pnpm', args, { cwd: root });
   pnpm('install', '--frozen-lockfile');
   pnpm('pack', '--out', 'package.tgz');
-  const overrides = JSON.stringify({ 'waku-cloudflare': 'file:package.tgz' });
-  pnpm('config', 'set', '--location=project', '--json', 'overrides', overrides);
-  // The override changes the lockfile. Everything else stays pinned.
-  pnpm('install', '--no-frozen-lockfile');
+  run(process.execPath, ['e2e/install-packed.ts'], { cwd: root });
   if (fs.realpathSync('node_modules/waku-cloudflare') === root) {
     throw new Error('The test app still uses the linked library, not the packed one.');
   }
