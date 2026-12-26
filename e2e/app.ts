@@ -156,3 +156,11 @@ async function freePort(): Promise<number> {
   await once(server, 'close');
   return port;
 }
+
+/** Whether the app uses at least this version of the Cloudflare plugin. */
+export async function hasPluginSince(dir: string, major: number, minor: number) {
+  const file = path.join(dir, 'node_modules/@cloudflare/vite-plugin/package.json');
+  const { version } = JSON.parse(await fs.readFile(file, 'utf8')) as { version: string };
+  const [installedMajor = 0, installedMinor = 0] = version.split('.').map(Number);
+  return installedMajor > major || (installedMajor === major && installedMinor >= minor);
+}
