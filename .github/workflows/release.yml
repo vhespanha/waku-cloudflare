@@ -1,0 +1,93 @@
+# Tests the version in package.json and stages it on npm, where the user approves it.
+# Merging a release PR starts it. Started by hand, it's a dry run. See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+    inputs:
+      deployed-commit:
+        description: The commit whose Workers Builds check to wait for. Empty for the newest one.
+        type: string
+
+permissions:
+  contents: read
+
+# A fix for a pending version replaces the run of the broken one. Dry runs don't stop a release.
+concurrency:
+  group: release-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  needed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      release: ${{ steps.needed.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - id: needed
+        run: nix develop -c node e2e/needs-release.ts
+
+  versions:
+    needs: needed
+    if: needs.needed.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/version-sets.yml
+    with:
+      sets: |
+        [
+          { "set": "pinned", "node": 24 },
+          { "set": "oldest", "node": 24 },
+          { "set": "newest", "node": 22 },
+          { "set": "newest", "node": 24 },
+          { "set": "newest", "node": 26 }
+        ]
+
+  # Runs next to the tests, because Workers Builds starts at the same time.
+  deploy:
+    needs: needed
+    if: needs.needed.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop -c node e2e/wait-for-deploy.ts "$COMMIT"
+        env:
+          COMMIT: ${{ inputs.deployed-commit || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+
+  # Stages the file that the tests used. npm trusts this workflow only from the environment `npm`,
+  # so there is no npm secret. It's the only job that can get a token for npm, so it installs no
+  # packages. A dry run has no environment, so npm would refuse it.
+  stage:
+    needs: [versions, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.event_name == 'push' && 'npm' || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      # `--force` lets it rehearse a version that is already on npm.
+      - if: github.event_name != 'push'
+        run: nix develop -c npm stage publish ./package.tgz --dry-run --force
+      - if: github.event_name == 'push'
+        run: nix develop -c npm stage publish ./package.tgz
