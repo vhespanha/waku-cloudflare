@@ -1,4 +1,6 @@
+# Changesets only finds the root package if it is listed here.
 packages:
+  - .
   - e2e/fixtures/*
 
 # The versions every test app uses. Changing the set tested means changing only this block.

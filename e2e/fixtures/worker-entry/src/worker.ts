@@ -6,6 +6,9 @@ export { Rpc } from './rpc';
 
 export default {
   async fetch(req, env, ctx) {
+    if (req.headers.get('authorization') !== 'Bearer ok') {
+      return new Response('login', { status: 401 });
+    }
     if (new URL(req.url).pathname === '/own-route') {
       return new Response('answered by the custom fetch');
     }
