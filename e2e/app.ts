@@ -53,6 +53,23 @@ async function run(dir: string, bin: string, args: string[]) {
 
 export const wakuBuild = (dir: string) => run(dir, 'waku/cli.js', ['build']);
 
+/** Runs `waku dev` for a setup that must stop it. If it starts anyway, this kills it. */
+export async function wakuDevExit(dir: string) {
+  const dev = start(dir, 'waku/cli.js', ['dev', '--port', String(await freePort())]);
+  const timer = setTimeout(() => dev.child.kill(), 30_000);
+  const [exitCode] = await once(dev.child, 'close');
+  clearTimeout(timer);
+  return { exitCode: exitCode as number | null, output: dev.output };
+}
+
+/** Replaces the Cloudflare plugin of an app with version 2. */
+export async function installPluginV2(dir: string) {
+  const modules = path.join(dir, 'node_modules');
+  const plugin = path.join(modules, '@cloudflare/vite-plugin');
+  await fs.rm(plugin, { recursive: true });
+  await fs.symlink(await fs.realpath(path.join(modules, 'cloudflare-vite-plugin-v2')), plugin);
+}
+
 export const wrangler = (dir: string, ...args: string[]) =>
   run(dir, 'wrangler/bin/wrangler.js', args);
 
