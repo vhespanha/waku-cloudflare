@@ -1,4 +1,5 @@
-// PROTOTYPE for https://github.com/vhespanha/waku-cloudflare/issues/45. Not library code.
+// PROTOTYPE for issues 45 (the build) and 46 (the build pass-through). Not library code.
+// https://github.com/vhespanha/waku-cloudflare/issues/42
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,6 +10,9 @@ const TOKEN = 'WAKU_INTERNAL_BUILD_TOKEN';
 const CF = 'vite-plugin-cloudflare';
 // Waku's plugins write to `<distDir>/server` and `<distDir>/public`. We give them this
 // directory, where both are links into v2's output. The output itself can't hold links.
+const WORKER_ENTRY = 'virtual:cloudflare/worker-entry';
+const BUILD_ENTRY = 'virtual:waku-cloudflare/build-entry';
+const PROBE = '/__waku_cloudflare_build_entry';
 const STAGING = '.cloudflare/waku-cloudflare';
 
 // Waku loads local config files through a module runner that is closed by the time the
@@ -18,6 +22,23 @@ const nativeImport = new Function('u', 'return import(u)') as (u: string) => Pro
 const fail = (what: string): never => {
   throw new Error(`[waku-cloudflare] ${what}`);
 };
+// The user's classes with Waku's own `fetch`, as on v1 (ADR 0001).
+const buildEntryCode = (wakuEntry: string) => `
+export * from ${JSON.stringify(WORKER_ENTRY)};
+import waku from ${JSON.stringify(wakuEntry)};
+const local = ['localhost', '127.0.0.1', '[::1]'];
+export default {
+  fetch(req, env, ctx) {
+    const { hostname, pathname } = new URL(req.url);
+    if (!local.includes(hostname)) {
+      return new Response('This Waku build did not finish. Run \`waku build\` again.', { status: 503 });
+    }
+    if (pathname === '${PROBE}') return new Response('build entry');
+    return waku.fetch(req, env, ctx);
+  },
+};
+`;
+
 const readJson = (f: string) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const run = (plugin: any, builder: ViteBuilder) => plugin.buildApp.handler(builder);
 
@@ -43,6 +64,10 @@ async function generateStaticFiles(builder: ViteBuilder, rscBundle: any) {
   const at = (...p: string[]) => path.join(root, ...p);
   const out = outputOf(builder);
   const workerConfig = path.join(out.worker, 'worker.config.json');
+  // The build entry only ever runs from the copy, so take it out of the real Worker first.
+  const buildEntryFile = path.join(out.bundle, 'build.js');
+  const buildEntry = fs.readFileSync(buildEntryFile, 'utf8');
+  fs.rmSync(buildEntryFile);
   if (!fs.existsSync(workerConfig)) fail(`Cloudflare's plugin has not written ${workerConfig}`);
   if (readJson(workerConfig).manifest?.mainModule !== 'worker.js') fail('main is not the user Worker');
 
@@ -54,20 +79,36 @@ async function generateStaticFiles(builder: ViteBuilder, rscBundle: any) {
   const wakuConfig = at(distDir, 'server/wrangler.json');
   const prerender = path.join(path.dirname(out.worker), 'prerender');
 
+  const pending = `${workerConfig}.pending`;
+  let usedBuildEntry = false;
   const startPreviewServer = async () => {
     // During a build, v2's preview runs `workers/prerender` instead of `workers/default`.
     // So the token goes in a copy, and the Worker that gets deployed is never edited.
     const token = readJson(wakuConfig).vars?.[TOKEN] ?? fail('Waku passed no build token');
     fs.cpSync(out.worker, prerender, { recursive: true });
+    fs.writeFileSync(path.join(prerender, 'bundle/build.js'), buildEntry);
     const config = readJson(workerConfig);
     config.env = { ...config.env, [TOKEN]: { type: 'text', value: token } };
+    config.manifest.mainModule = 'build.js';
     fs.writeFileSync(path.join(prerender, 'worker.config.json'), JSON.stringify(config));
 
     const plugins = builder.config.plugins.filter((p) => p.name.startsWith(CF));
     if (!plugins.length) fail("found none of Cloudflare's plugins");
-    const server = await preview({ root, mode: builder.config.mode, configFile: false, plugins });
+    const server = await preview({ root, mode: builder.config.mode, configFile: false, plugins }).catch(
+      (e) => fail(`could not run the build entry from ${prerender}: ${e.message}`),
+    );
+    const baseUrl = server.resolvedUrls!.local[0]!;
+    // Without this, a login page that answers 200 would give 0 static files and no error.
+    const probe = await fetch(new URL(PROBE, baseUrl), { headers: { connection: 'close' } }).then((r) => r.text());
+    if (probe !== 'build entry') {
+      await server.close();
+      fail(`static generation is not using the build entry in ${prerender}`);
+    }
+    usedBuildEntry = true;
+    // Without its config, an unfinished build can't be deployed or previewed.
+    fs.renameSync(workerConfig, pending);
     return {
-      baseUrl: server.resolvedUrls!.local[0]!,
+      baseUrl,
       middlewares: { use: (fn: any) => void server.middlewares.use(fn) },
       close: () => server.close(),
     };
@@ -82,7 +123,15 @@ async function generateStaticFiles(builder: ViteBuilder, rscBundle: any) {
     const waku: any = unstable_staticBuildPlugin({ srcDir, distDir: STAGING, startPreviewServer } as any);
     waku.generateBundle.call({ environment: { name: 'rsc', mode: 'build' } }, {}, rscBundle);
     await run(waku, builder);
+    if (!usedBuildEntry) fail('static generation did not start our preview server');
+    const { manifest, env } = readJson(pending);
+    if (manifest.mainModule !== 'worker.js' || env?.[TOKEN]) fail(`${workerConfig} was changed. Don't deploy it`);
+    fs.renameSync(pending, workerConfig);
+  } catch (e) {
+    fs.rmSync(workerConfig, { force: true }); // so that a failed build can't be deployed
+    throw e;
   } finally {
+    fs.rmSync(pending, { force: true });
     fs.rmSync(prerender, { recursive: true, force: true });
     fs.rmSync(at(STAGING), { recursive: true, force: true });
     fs.rmSync(wakuConfig, { force: true });
@@ -116,7 +165,7 @@ export const workerEntry = (): Plugin[] => {
               rsc: {
                 build: {
                   rolldownOptions: {
-                    input: { index: 'virtual:cloudflare/worker-entry', waku },
+                    input: { index: WORKER_ENTRY, waku, build: BUILD_ENTRY },
                     output: {
                       entryFileNames: (c) =>
                         c.name === 'index' ? 'worker.js' : c.name === 'waku' ? 'index.js' : '[name].js',
@@ -128,8 +177,18 @@ export const workerEntry = (): Plugin[] => {
           };
         },
       },
+      resolveId: (id) => (id === BUILD_ENTRY ? `\0${BUILD_ENTRY}` : undefined),
+      load(id) {
+        if (id !== `\0${BUILD_ENTRY}`) return;
+        return buildEntryCode((this.environment.config.build.rolldownOptions.input as any).waku);
+      },
       configResolved(config) {
         if (config.command !== 'build') return;
+        // As on v1: `cloudflare()` is missing, or doesn't run the environment that Waku uses.
+        if (!config.plugins.some((p) => p.name === CF)) fail('cloudflare() is missing');
+        if (!config.environments.rsc?.resolve.conditions.includes('workerd')) {
+          fail('cloudflare() does not run the rsc environment');
+        }
         for (const name of [metadata.name, staticBuildName]) {
           if (config.plugins.filter((p) => p.name === name).length !== 1) fail(`Waku kept its own ${name}`);
         }
