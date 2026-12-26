@@ -19,6 +19,7 @@ A release needs the user twice: to ask for the merge of the release PR, and to a
 - **A fluke:** re-run the failed jobs with `gh run rerun <run-id> --failed`. If the test Worker's check failed, first select **Retry build** on the build in Cloudflare. GitHub allows a re-run for 30 days, always on the same commit.
 - **A bug:** merge a fix that also changes the pending version's entry in `CHANGELOG.md`. That starts the workflow again, under the same number. Don't add a changeset for it.
 - **Already staged:** npm holds one staged file per version. Before staging the same number again, the user rejects the old one with `npm stage reject <stage-id>`.
+- **Nothing published yet:** don't reject the package's only staged version. When we did, npm unpublished the `0.0.0-stage` placeholder too, and blocked the name for 24 hours. Approve the first release, then reject what is left.
 - **npm refuses the login (`ENEEDAUTH`):** the trusted publisher on npm has to match the table below exactly. A new one expires if nothing is published within 2 days.
 
 ## Dry run
