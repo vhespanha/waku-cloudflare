@@ -8,14 +8,14 @@ import { execFileSync } from 'node:child_process';
  */
 const sets: Record<string, Record<string, string>> = {
   pinned: {},
-  // The lower ends of `peerDependencies` in package.json, and the first `wrangler` with
-  // `createTestHarness`. Its types go with that `wrangler`.
+  // The lower ends of `peerDependencies` in package.json, and the lowest `wrangler` that this
+  // Cloudflare plugin accepts. The types go with that `wrangler`.
   oldest: {
-    '@cloudflare/vite-plugin': '1.40.1',
-    '@cloudflare/workers-types': '4.20260609.1',
+    '@cloudflare/vite-plugin': '1.65.0',
+    '@cloudflare/workers-types': '5.20261019.1',
     vite: '8.3.7',
     waku: '1.0.0-rc.6',
-    wrangler: '4.99.0',
+    wrangler: '4.152.0',
   },
   newest: {
     // `latest` is version 2.

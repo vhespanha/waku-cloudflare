@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { createApp, hasSince, wakuBuild, wrangler } from './app.ts';
+import { createApp, wakuBuild, wrangler } from './app.ts';
 import { run } from './run.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -71,8 +71,6 @@ test("the README's app passes its type check, its build and the README's test", 
   expect(typecheck.exitCode, typecheck.output).toBe(0);
   const build = await wakuBuild(dir);
   expect(build.exitCode, build.output).toBe(0);
-  // The README says that the example needs this version. The oldest set has an older one.
-  if (!(await hasSince(dir, 'wrangler', 4, 104))) return;
   const example = await run(['--test'], { cwd: dir });
   expect(example.exitCode, example.output).toBe(0);
   expect(example.output).toMatch(/pass 3\b/);
