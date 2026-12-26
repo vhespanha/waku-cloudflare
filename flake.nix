@@ -63,6 +63,18 @@
       formatter = forAllSystems (pkgs: pkgs.nixfmt);
 
       checks = forAllSystems (pkgs: {
+        # The dev shell runs the browsers from nixpkgs, so the test runner has to match them.
+        playwright-version =
+          let
+            inherit (nixpkgs.lib.importJSON ./package.json) devDependencies;
+            runner = devDependencies."@playwright/test";
+            browsers = pkgs.playwright-driver.version;
+          in
+          if runner == browsers then
+            pkgs.emptyFile
+          else
+            throw "Set @playwright/test in package.json to ${browsers}, the version of playwright-driver in nixpkgs. Found ${runner}.";
+
         lint =
           pkgs.runCommand "lint"
             {

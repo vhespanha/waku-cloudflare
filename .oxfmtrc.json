@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "ignorePatterns": ["spikes/**", "**/*.md", "pnpm-lock.yaml", "flake.lock"],
+  "overrides": [{ "files": ["**/*.jsonc"], "options": { "trailingComma": "none" } }]
+}
