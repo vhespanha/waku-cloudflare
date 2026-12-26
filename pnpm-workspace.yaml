@@ -5,11 +5,17 @@ packages:
 catalog:
   '@cloudflare/vite-plugin': 1.72.4
   '@cloudflare/workers-types': 5.20261217.1
+  '@rolldown/plugin-babel': 0.3.2
+  '@tailwindcss/vite': 4.3.5
   '@types/react': 19.3.4
   '@types/react-dom': 19.3.0
+  '@vitejs/plugin-react': 6.4.0
+  babel-plugin-react-compiler: 1.0.0
+  hono: 4.13.28
   react: 19.3.1
   react-dom: 19.3.1
   react-server-dom-webpack: 19.3.1
+  tailwindcss: 4.3.5
   typescript: 7.1.2
   vite: 8.4.6
   waku: 1.0.0-rc.7
