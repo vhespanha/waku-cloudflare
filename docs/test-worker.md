@@ -21,6 +21,7 @@ First create a Worker named `worker-entry` from Cloudflare's "Hello World" templ
 | Build variable `NODE_VERSION` | `24` |
 
 - **Name:** it must stay `worker-entry`, the `name` in `wrangler.jsonc`.
+- **Check on the commit:** it is named `Workers Builds: worker-entry` and comes from the GitHub app `cloudflare-workers-and-pages` (ID 85455). A push that doesn't start a build gets no check.
 - **No preview builds:** they can't create a Workflow, and their service bindings call the deployed Worker.
 - **`SKIP_DEPENDENCY_INSTALL`:** the build command installs the dependencies itself.
 - **pnpm:** needs no setting. Workers Builds reads the version from `packageManager` in the root `package.json`.
