@@ -9,7 +9,10 @@ const root = path.resolve(import.meta.dirname, '..');
 const generated = ['dist', '.wrangler', '.vite'];
 
 export type Server = {
-  fetch(path: string): Promise<{ status: number; text(): Promise<string> }>;
+  fetch(
+    url: string,
+    init?: { headers?: Record<string, string> },
+  ): Promise<{ status: number; text(): Promise<string> }>;
   close(): Promise<void>;
 };
 
@@ -57,8 +60,24 @@ export const wrangler = (dir: string, ...args: string[]) =>
 export async function startBuiltWorker(dir: string): Promise<Server> {
   const { exitCode, output } = await wakuBuild(dir);
   if (exitCode !== 0) throw new Error(`waku build failed:\n${output}`);
+  return serveBuild(dir);
+}
+
+const wranglerJson = (dir: string) => path.join(dir, 'dist/server/wrangler.json');
+
+/** Reads the module that the built Worker starts from. */
+export async function builtMain(dir: string): Promise<string> {
+  return JSON.parse(await fs.readFile(wranglerJson(dir), 'utf8')).main;
+}
+
+/** Runs a Worker that is already built, starting from `main` if given. */
+export async function serveBuild(dir: string, main?: string): Promise<Server> {
+  if (main) {
+    const config = JSON.parse(await fs.readFile(wranglerJson(dir), 'utf8'));
+    await fs.writeFile(wranglerJson(dir), JSON.stringify({ ...config, main }));
+  }
   const harness = createTestHarness({
-    workers: [{ configPath: path.join(dir, 'dist/server/wrangler.json') }],
+    workers: [{ configPath: wranglerJson(dir) }],
   });
   await harness.listen();
   return harness;
@@ -70,7 +89,7 @@ export async function startWakuDev(dir: string): Promise<Server> {
   const dev = start(dir, 'waku/cli.js', ['dev', '--port', String(port)]);
   const closed = once(dev.child, 'close');
   const server: Server = {
-    fetch: (url) => fetch(new URL(url, `http://localhost:${port}`)),
+    fetch: (url, init) => fetch(new URL(url, `http://localhost:${port}`), init),
     async close() {
       dev.child.kill();
       await closed;
