@@ -107,6 +107,32 @@ for (const [kind, replace] of [
   });
 }
 
+// The setup that the README recommends for login checks.
+for (const [mode, startServer] of modes) {
+  test(`the README's login setup protects static files, ${mode}`, async () => {
+    const dir = await createApp('worker-entry', {
+      'wrangler.jsonc': 'variants/login-setup.wrangler.jsonc',
+      'src/worker.ts': 'variants/login-setup.worker.ts',
+    });
+    const server = await startServer(dir);
+    try {
+      for (const [file, content] of [
+        ['/static', 'var=from-var'],
+        ['/RSC/R/static.txt', 'var=from-var'],
+        ['/robots.txt', 'User-agent'],
+        ['/', 'count=1'],
+      ] as const) {
+        expect((await server.fetch(file)).status, file).toBe(401);
+        const res = await server.fetch(file, { headers: login });
+        expect(res.status, file).toBe(200);
+        expect(await res.text(), file).toContain(content);
+      }
+    } finally {
+      await server.close();
+    }
+  });
+}
+
 test('main is the Worker entry after static generation fails', async () => {
   const dir = await createApp('worker-entry', {
     'src/pages/static.tsx': 'variants/failing.page.tsx',
