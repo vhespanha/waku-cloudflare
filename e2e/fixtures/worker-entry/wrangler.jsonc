@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "worker-entry",
+  "main": "./src/worker.ts",
+  // The oldest supported workerd must accept this date.
+  "compatibility_date": "2026-06-09",
+  "compatibility_flags": ["nodejs_als"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist/public",
+    "html_handling": "drop-trailing-slash"
+  },
+  "vars": { "MY_VAR": "from-var" },
+  "durable_objects": {
+    "bindings": [{ "name": "COUNTER", "class_name": "Counter" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
+  "workflows": [{ "binding": "FLOW", "name": "flow", "class_name": "Flow" }],
+  "services": [{ "binding": "RPC", "service": "worker-entry", "entrypoint": "Rpc" }]
+}

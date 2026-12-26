@@ -1,0 +1,57 @@
+{
+  "name": "waku-cloudflare",
+  "version": "0.0.0",
+  "description": "Durable Objects, Workflows, WorkerEntrypoint classes and a custom fetch for Waku on Cloudflare Workers",
+  "keywords": [
+    "waku",
+    "cloudflare",
+    "workers",
+    "durable-objects",
+    "vite-plugin"
+  ],
+  "license": "MIT",
+  "author": "Vinicius Hespanha Souza",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vhespanha/waku-cloudflare.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc && pnpm --recursive typecheck",
+    "test": "pnpm build && pnpm typecheck && playwright test",
+    "prepack": "pnpm build"
+  },
+  "peerDependencies": {
+    "@cloudflare/vite-plugin": ">=1.40.1 <1.69.0 || ^1.69.1",
+    "vite": "^8.3.7",
+    "waku": "^1.0.0-rc.6"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.19.5",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-server-dom-webpack": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "waku": "catalog:",
+    "wrangler": "catalog:"
+  },
+  "engines": {
+    "node": "^22.15.0 || ^24.0.0 || ^26.0.0"
+  },
+  "packageManager": "pnpm@11.29.1"
+}
