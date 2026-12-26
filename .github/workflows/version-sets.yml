@@ -1,0 +1,58 @@
+# Packs the library once and tests that file on every version set in `sets`.
+# The file stays available to the calling workflow as the artifact `package`.
+name: Version sets
+
+on:
+  workflow_call:
+    inputs:
+      sets:
+        description: JSON array of version sets, named in e2e/version-set.ts
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop -c pnpm install --frozen-lockfile
+      - run: nix develop -c pnpm pack --out package.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: package.tgz
+          if-no-files-found: error
+
+  test:
+    name: ${{ matrix.set }}
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(inputs.sets) }}
+    env:
+      PACKED_FILE: package.tgz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      - run: nix develop -c pnpm version-set ${{ matrix.set }}
+      - run: >-
+          nix develop -c pnpm config set --location=project --json
+          overrides '{ "waku-cloudflare": "file:package.tgz" }'
+      # The set and the override change the lockfile. Everything else stays pinned.
+      - run: nix develop -c pnpm install --no-frozen-lockfile
+      - run: nix develop -c pnpm test
