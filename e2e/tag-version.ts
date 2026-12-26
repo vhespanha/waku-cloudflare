@@ -6,21 +6,24 @@ const registry = process.env.npm_config_registry ?? 'https://registry.npmjs.org'
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
+type Attestations = {
+  attestations: { predicateType: string; bundle: { dsseEnvelope: { payload: string } } }[];
+};
+
 /** Reads a path of the npm registry. Returns undefined when npm doesn't have it. */
-async function read(route: string): Promise<any> {
+async function read<T>(route: string): Promise<T | undefined> {
   const url = `${registry.replace(/\/$/, '')}/${route}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`${url} answered ${res.status}: ${await res.text()}`);
-  return res.json();
+  return (await res.json()) as T;
 }
 
 /** The commit in the provenance of a version, or undefined when it has no provenance. */
 async function sourceCommit(name: string, version: string): Promise<string | undefined> {
-  const answer = await read(`-/npm/v1/attestations/${name}@${version}`);
+  const answer = await read<Attestations>(`-/npm/v1/attestations/${name}@${version}`);
   const provenance = answer?.attestations.find(
-    ({ predicateType }: { predicateType: string }) =>
-      predicateType === 'https://slsa.dev/provenance/v1',
+    ({ predicateType }) => predicateType === 'https://slsa.dev/provenance/v1',
   );
   if (!provenance) return undefined;
   const statement = JSON.parse(
@@ -37,7 +40,7 @@ async function sourceCommit(name: string, version: string): Promise<string | und
 
 /** Pushes the tag, if one is needed, and returns what happened. */
 async function tagVersion(name: string, versionOrTag = 'latest') {
-  const published = await read(`${name}/${versionOrTag}`);
+  const published = await read<{ version: string }>(`${name}/${versionOrTag}`);
   if (!published) return `${name}@${versionOrTag} is not on npm.`;
   const { version } = published;
   const tag = `refs/tags/v${version}`;
