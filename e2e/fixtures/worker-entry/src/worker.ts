@@ -9,9 +9,9 @@ export default {
     if (req.headers.get('authorization') !== 'Bearer ok') {
       return new Response('login', { status: 401 });
     }
-    if (new URL(req.url).pathname === '/own-route') {
-      return new Response('answered by the custom fetch');
-    }
+    const { pathname } = new URL(req.url);
+    if (pathname === '/own-route') return new Response('answered by the custom fetch');
+    if (pathname === '/version') return new Response(env.VERSION.id);
     return waku.fetch(req, env, ctx);
   },
 } satisfies ExportedHandler<Cloudflare.Env>;
