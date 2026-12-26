@@ -24,6 +24,9 @@ cp ../v2-build/waku-cf-v2.ts v2/
 # A temporary Cloudflare account that expires after 60 minutes. No login. Accepts Cloudflare's terms.
 box node run.mjs deploy --yes --temporary
 
+# Only the first Durable Object reads after new deploys, on v1 and v2 side by side.
+box node run.mjs deploy --yes --temporary --first-reads
+
 # Your own account, with a token from the "Edit Cloudflare Workers" template.
 CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... box node run.mjs deploy --yes
 

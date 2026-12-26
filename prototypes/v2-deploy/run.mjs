@@ -31,7 +31,12 @@ async function check(label, url, version, { workflow = true } = {}) {
   }
   ok(`${label}: ${version} is live`, streak >= 5, `last answer ${last.status} ${last.body.slice(0, 200)}`);
   if (streak < 5) return;
-  const count = async () => Number(/count=(\d+)/.exec((await get('/')).body)?.[1]);
+  const count = async () => {
+    const r = await get('/');
+    const n = Number(/count=(\d+)/.exec(r.body)?.[1]);
+    if (Number.isNaN(n)) console.log(`     no count: ${r.status} ${r.body.slice(0, 300)}`);
+    return n;
+  };
   const first = await count();
   const second = await count();
   ok(`${label}: Durable Object counts up (${first}, ${second})`, second === first + 1);
@@ -68,6 +73,42 @@ const sh = (dir, cmd, env = {}) =>
   );
 const reason = (log) => log.split('\n').filter((l) => /error|✘|not |code:/i.test(l)).slice(0, 6).join(' / ').slice(0, 700);
 
+/** What the first Durable Object reads answer after a first deploy, on v1 and v2 side by side. */
+async function firstReads(sh, api, url, bootCmd) {
+  const env = { NAME: names[1] };
+  const builds = await Promise.all([sh('v1', 'waku build'), sh('v2', 'waku build', env)]);
+  ok('both builds pass', builds.every((b) => !b.code));
+  const sample = async (version, name, run) => {
+    const d = await run();
+    if (d.code) return ok(`${version}: deploy`, false, reason(d.log));
+    const t = Date.now();
+    const seen = [];
+    let good = 0;
+    while (good < 8 && Date.now() - t < 60_000) {
+      // The direct route, and the page that Waku renders.
+      const [direct, page] = await Promise.all(['/count', '/'].map((p) => fetch(url(name) + p, { headers: login }).then(async (r) => {
+        const body = await r.text();
+        return `${r.status} ${/count=\d+/.test(body) ? 'count' : body.slice(0, 160)}`;
+      }, String)));
+      const kind = `[${direct} | page ${page}]`.replace(/\s+/g, ' ');
+      good = kind === '[200 count | page 200 count]' ? good + 1 : 0;
+      if (seen.at(-1)?.kind !== kind) seen.push({ at: Date.now() - t, kind });
+      await sleep(250);
+    }
+    console.log(`${version}: ${seen.map((s) => `${(s.at / 1000).toFixed(1)}s ${s.kind}`).join(' -> ')}`);
+    ok(`${version}: Durable Object answers in the end`, good >= 8);
+  };
+  for (let round = 1; round <= 3; round++) {
+    console.log(`round ${round}`);
+    await sh('v1', bootCmd);
+    await Promise.all([
+      sample('v1', NAME, () => sh('v1', 'wrangler deploy')),
+      sample('v2', names[1], () => sh('v2', 'cf deploy --prebuilt', env)),
+    ]);
+    await Promise.all(names.map((n) => api(`/workers/scripts/${n}?force=true`, 'DELETE')));
+  }
+}
+
 async function deploy() {
   if (!args.includes('--yes')) throw new Error('This deploys Workers. Pass --yes, and see README.md.');
   const temporary = args.includes('--temporary');
@@ -78,10 +119,15 @@ async function deploy() {
   const bootCmd = `wrangler deploy out-boot/boot.js --name ${NAME} --compatibility-date 2026-12-17 --config out-boot/none.json`;
   fs.writeFileSync(path.join(boot, 'none.json'), '{}');
   if (temporary) {
+    // Wrangler keeps the temporary account here, and nowhere we'd have to search for it.
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-check-'));
+    if (fs.existsSync(path.join(os.homedir(), '.wrangler'))) throw new Error('~/.wrangler exists, so the login would go there.');
+    process.env.XDG_CONFIG_HOME = home;
     const r = await sh('v1', `${bootCmd} --temporary`);
     if (r.code) throw new Error(`No temporary account: ${reason(r.log)}`);
-    const file = fs.readdirSync(os.homedir(), { recursive: true }).find((f) => f.endsWith('wrangler-temporary-account.toml'));
-    const text = file && fs.readFileSync(path.join(os.homedir(), file), 'utf8');
+    const file = path.join(home, '.wrangler/wrangler-temporary-account.toml');
+    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
+    fs.rmSync(home, { recursive: true, force: true });
     const value = (re) => re.exec(text ?? '')?.[1];
     process.env.CLOUDFLARE_API_TOKEN = value(/^\s*(?:apiToken|api_token|token)\s*=\s*"([^"]+)"/m) ?? '';
     process.env.CLOUDFLARE_ACCOUNT_ID = value(/^\s*(?:accountId|account_id|id)\s*=\s*"([0-9a-f]{32})"/m) ?? '';
@@ -108,6 +154,7 @@ async function deploy() {
   const url = (n) => `https://${n}.${subdomain}.workers.dev`;
 
   try {
+    if (args.includes('--first-reads')) return await firstReads(sh, api, url, bootCmd);
     if (!temporary) {
       const r = await sh('v1', bootCmd);
       if (r.code) throw new Error(`Bootstrap failed: ${reason(r.log)}`);
