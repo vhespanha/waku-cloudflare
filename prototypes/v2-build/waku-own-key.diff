@@ -1,0 +1,73 @@
+--- waku-cf-v2.ts	2026-12-26 19:39:18.047294127 -0300
++++ .check/noid/waku-cf-v2.ts	2026-12-26 21:08:32.531432478 -0300
+@@ -10,8 +10,6 @@
+ const CF = 'vite-plugin-cloudflare';
+ // Waku's plugins write to `<distDir>/server` and `<distDir>/public`. We give them this
+ // directory, where both are links into v2's output. The output itself can't hold links.
+-const WORKER_ENTRY = 'virtual:cloudflare/worker-entry';
+-const BUILD_ENTRY = 'virtual:waku-cloudflare/build-entry';
+ const PROBE = '/__waku_cloudflare_build_entry';
+ const STAGING = '.cloudflare/waku-cloudflare';
+ 
+@@ -23,9 +21,9 @@
+   throw new Error(`[waku-cloudflare] ${what}`);
+ };
+ // The user's classes with Waku's own `fetch`, as on v1 (ADR 0001).
+-const buildEntryCode = (wakuEntry: string) => `
+-export * from ${JSON.stringify(WORKER_ENTRY)};
+-import waku from ${JSON.stringify(wakuEntry)};
++const buildEntry = `
++export * from './worker.js';
++import waku from './index.js';
+ const local = ['localhost', '127.0.0.1', '[::1]'];
+ export default {
+   fetch(req, env, ctx) {
+@@ -64,10 +62,6 @@
+   const at = (...p: string[]) => path.join(root, ...p);
+   const out = outputOf(builder);
+   const workerConfig = path.join(out.worker, 'worker.config.json');
+-  // The build entry only ever runs from the copy, so take it out of the real Worker first.
+-  const buildEntryFile = path.join(out.bundle, 'build.js');
+-  const buildEntry = fs.readFileSync(buildEntryFile, 'utf8');
+-  fs.rmSync(buildEntryFile);
+   if (!fs.existsSync(workerConfig)) fail(`Cloudflare's plugin has not written ${workerConfig}`);
+   if (readJson(workerConfig).manifest?.mainModule !== 'worker.js') fail('main is not the user Worker');
+ 
+@@ -157,31 +151,17 @@
+         order: 'post', // after Waku has set its inputs
+         handler(config, env) {
+           if (env.command !== 'build' || env.isPreview) return;
+-          const waku = (config.environments?.rsc?.build?.rolldownOptions?.input as any)?.index;
++          const waku = (config.environments?.rsc?.build?.rolldownOptions?.input as any)?.waku;
+           if (!waku) fail('the rsc environment has no index input');
+           // v2 deploys the entry chunk *named* `index`. Waku imports the *file* `index.js`.
+-          return {
+-            environments: {
+-              rsc: {
+-                build: {
+-                  rolldownOptions: {
+-                    input: { index: WORKER_ENTRY, waku, build: BUILD_ENTRY },
+-                    output: {
+-                      entryFileNames: (c) =>
+-                        c.name === 'index' ? 'worker.js' : c.name === 'waku' ? 'index.js' : '[name].js',
+-                    },
+-                  },
+-                },
+-              },
+-            },
++          // Cloudflare supplies `index` itself, unless Waku's is in the way.
++          const options: any = config.environments!.rsc!.build!.rolldownOptions;
++          options.output = {
++            ...options.output,
++            entryFileNames: (c: any) => (c.name === 'index' ? 'worker.js' : c.name === 'waku' ? 'index.js' : '[name].js'),
+           };
+         },
+       },
+-      resolveId: (id) => (id === BUILD_ENTRY ? `\0${BUILD_ENTRY}` : undefined),
+-      load(id) {
+-        if (id !== `\0${BUILD_ENTRY}`) return;
+-        return buildEntryCode((this.environment.config.build.rolldownOptions.input as any).waku);
+-      },
+       configResolved(config) {
+         if (config.command !== 'build') return;
+         // As on v1: `cloudflare()` is missing, or doesn't run the environment that Waku uses.

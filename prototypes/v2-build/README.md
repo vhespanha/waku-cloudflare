@@ -29,3 +29,7 @@ The plugin is `waku-cf-v2.ts`. It edits no hook inside Waku or Cloudflare's plug
 - **`prerenderWorker`** doesn't work as a second server build. v2 refuses to reuse `rsc` and `ssr`, and Waku fails in any other environment (`'prerender' !== 'rsc'`).
 
 Not covered: a real deploy, Windows, older versions, containers and auxiliary Workers. The "after a v1 build" case uses hand-made files, not a real v1 build.
+
+## If Waku used its own entry key
+
+`waku-own-key.diff` changes the plugin so that it doesn't use `virtual:cloudflare/worker-entry`. It only works if Waku names its server entry `waku` instead of `index` in `dist/lib/vite-plugins/environments.js`, in the input and in the lookup for dev. With both, 20 of the 21 cases pass on `waku` rc.8 and plugin 2.2.3. The other one, `virtual`, renames the virtual entry, so it no longer applies. The build entry is a plain file here, written into the temporary copy after the build.
