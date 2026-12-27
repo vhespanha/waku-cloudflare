@@ -20,7 +20,7 @@ The plugin is `waku-cf-v2.ts`. It edits no hook inside Waku or Cloudflare's plug
 
 ## Build pass-through
 
-- **Build entry:** the user's classes with Waku's own `fetch`, as on v1. It is taken out of `workers/default` and only runs from the `workers/prerender` copy, so nothing has to be put back.
+- **Build entry:** the user's classes with Waku's own `fetch`, as on v1. It is a plain file, written only into the `workers/prerender` copy, so it is never in `workers/default`.
 - **Probe:** before static generation, we ask the preview server whether the build entry is running. Without this, a login page that answers 200 gives 0 static files and a build that passes.
 - **Unfinished builds:** the config of `workers/default` is moved aside during static generation, and removed if it fails. `cf deploy --prebuilt` and `vite preview` then refuse the output.
 - **After a killed build:** the copy is left with the token in it, and so is `dist/server/wrangler.json`. The next build removes both. It doesn't remove the root `wrangler.jsonc` that Waku wrote, because by then it looks like the user's.
