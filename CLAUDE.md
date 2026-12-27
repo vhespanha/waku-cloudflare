@@ -1,6 +1,6 @@
 # waku-cloudflare
 
-A library, separate from Waku, for running Waku on Cloudflare Workers. Before planning or writing code, read the spec, [Spec: first release of waku-cloudflare](https://github.com/vhespanha/waku-cloudflare/issues/16) (`gh issue view 16`): it holds the scope and the decisions. Read `docs/research/` when working on v2, `workerd` or Waku's build internals. Where they differ, the spec wins. For v2 of the Cloudflare plugin, the [map](https://github.com/vhespanha/waku-cloudflare/issues/42) and its closed tickets win over both.
+A library, separate from Waku, for running Waku on Cloudflare Workers. Before planning or writing code, read the spec, [Spec: first release of waku-cloudflare](https://github.com/vhespanha/waku-cloudflare/issues/16) (`gh issue view 16`): it holds the scope and the decisions. Read `docs/research/` when working on v2, `workerd` or Waku's build internals. Where they differ, the spec wins. For v2 of the Cloudflare plugin, read [Spec: v2 support in waku-cloudflare](https://github.com/vhespanha/waku-cloudflare/issues/54) (`gh issue view 54`), which wins over both.
 
 ## Rules
 
